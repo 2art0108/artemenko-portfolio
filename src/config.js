@@ -49,9 +49,11 @@ export const CONFIG = {
     // If it fails to load, `fallback` is tried, then a procedural mannequin.
     // Character v3 "Pink Steppers" (Meshy export, same Mixamo rig as v2, one
     // PBR material),
-    // used exactly as delivered: not compressed or modified yet. Its embedded
-    // clip is NOT played: the pose and motion are procedural (mode 'pose').
-    url: './assets/character-v3.glb',
+    // web version of assets/character-v3.glb (33.4 -> 5.1 MB): textures at
+    // 2048 px in WebP (normal map lossless), unused embedded clip removed,
+    // geometry / rig untouched (tools/optimize-character.py). The pose and
+    // motion are procedural (mode 'pose').
+    url: './assets/character-v3-web.glb',
     // textures larger than this are downscaled on load (GPU memory: the 4K
     // colour + normal maps were ~170 MB of VRAM; the figure never covers
     // more than ~1350 px on screen, so 2048 is the level the GPU samples anyway)

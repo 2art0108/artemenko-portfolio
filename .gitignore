@@ -9,5 +9,8 @@ exports/
 # superseded model, not loaded by the site
 assets/character-v2.glb
 
+# 33 MB source of assets/character-v3-web.glb (kept locally)
+assets/character-v3.glb
+
 # third-party track ("Campfire"): publish only once its licence is confirmed
 assets/audio/
