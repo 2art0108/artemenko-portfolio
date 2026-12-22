@@ -1,0 +1,573 @@
+/* ---------- Typefaces ----------
+   --font-mono:    IBM Plex Mono: navigation, sound control, social links
+   --font-display: Archivo Variable: wordmark, and future headlines /
+                   prominent text (use .font-display or the variable).
+   Native proportions only: no synthetic stretch, width axis at 100%. */
+:root {
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: -0.02em;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+/* ---------- Palette (one theme on every page) ----------
+   Deep forest green scene (src/theme.js) with an acid lime UI accent.
+   <html data-mode> still names the current page (works / about / contact). */
+:root {
+  --bg: #010402; /* deep forest green (scene edges) */
+  --fg: #ffffff; /* UI text: wordmark, nav, social, sound (white) */
+  --accent: #c6ff00; /* acid lime: hover + active page */
+  --ui-ease: 0.28s cubic-bezier(0.25, 0.75, 0.3, 1);
+  --theme-ease: 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+}
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  transition: background-color var(--theme-ease), color var(--theme-ease);
+}
+
+/* ---------- Static overlay ---------- */
+.ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.ui a,
+.ui button {
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: color var(--ui-ease);
+}
+/* white by default, the current page included; acid lime only on hover /
+   keyboard focus (the active tab's underline follows via currentColor) */
+.ui a:hover,
+.ui a:focus-visible,
+.ui button:hover,
+.ui button:focus-visible { color: var(--accent); }
+
+.ui__top,
+.ui__bottom {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ui__top { top: 36px; }
+.ui__bottom { bottom: 36px; }
+
+/* Wordmark: Archivo 800. Letters are wrapped in spans by src/wordmark.js
+   and transformed for the fisheye hover (layout box never changes). */
+.ui .ui__logo {
+  position: relative;
+  font-family: var(--font-display);
+  font-stretch: 100%;
+  font-weight: 800;
+  font-size: 16px;
+  display: inline-flex;
+  white-space: nowrap;
+}
+.ui__logo .wm-char {
+  display: inline-block;
+  transform-origin: 50% 55%;
+  will-change: transform;
+}
+/* stable hover zone: covers the scattered letter cloud, so the letters
+   moving away never end the hover (no flicker, no layout change) */
+.ui__logo::after {
+  content: "";
+  position: absolute;
+  inset: -38px -30px -60px -16px; /* covers the circular letter cloud */
+}
+
+.ui__nav,
+.ui__social {
+  display: flex;
+  gap: 36px;
+  align-items: center;
+}
+
+/* Plex Mono 12px / Medium for nav, social, sound. Monospace keeps every
+   character the same width, so the scramble never shifts layout. */
+.ui .ui__nav a,
+.ui .ui__social a,
+.ui .ui__sound {
+  position: relative;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* nav labels sit 0.5px lower so their baseline matches the wordmark's */
+.ui .ui__nav a { top: 0.5px; }
+/* hover: no boxes, borders or highlights; the text scramble (src/scramble.js)
+   is the only hover feedback. */
+.ui .ui__nav a,
+.ui .ui__social a,
+.ui .ui__sound { outline-offset: 4px; }
+
+/* current page: thin solid underline in the text colour (white, lime on hover) */
+.ui__nav a.is-active::after {
+  content: "";
+  position: absolute;
+  left: 8px; /* inset 8px each side of the label, still centred */
+  right: 8px;
+  bottom: 0;
+  border-bottom: 1px solid currentColor;
+}
+
+/* Sound toggle: the box hugs its text, so ON and OFF both get the same
+   5px overhang left and right (no reserved empty character on the right).
+   The scramble locks the width only while it animates. */
+.ui .ui__sound { display: inline-flex; gap: 1ch; text-align: left; }
+/* ON / OFF share one 3ch slot (monospace), so SOUND never shifts */
+#sound-state { display: inline-block; min-width: calc(3ch + 3 * 0.04em); } /* 3 glyphs + their letter-spacing */
+/* live waveform (src/soundwave.js), stroked in the text colour */
+.ui__wave {
+  display: block;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin: -6px 0.15ch -6px 0; /* 22px tall art in the 10px line: swings freely, no layout shift */
+  /* SOUND OFF: invisible (it keeps its slot, so the text never moves).
+     Fading out takes as long as the record slowing down (~1.1 s). */
+  opacity: 0;
+  transition: opacity 1.1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* music playing (label reads SOUND OFF): fades in while the record spins up */
+.ui__sound[data-playing="true"] .ui__wave {
+  opacity: 1;
+  transition: opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---------- Intro (src/intro.js), initial page load only ----------
+   ~2.4 s bumper. Opens on solid black; acid fills the screen from the
+   bottom up with a pixel-dissolve edge (canvas, src/intro.js) while
+   ARTEMENKO rises out of per-letter masks left to right; after a hold the
+   letters leave upward out of their masks (WAAPI) and a second dissolving
+   edge clears it all from the bottom up. The splash word is independent of
+   the header wordmark. It stays hidden until split into masked letters. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  color: #0b0b0b;
+  font-family: var(--font-mono);
+  background: #000; /* first paint: black, so nothing can flash */
+}
+.intro.has-canvas { background: transparent; } /* the canvas draws black + acid */
+.intro.has-hint { background: #d2ff1f; }
+.intro__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.intro__stage { position: relative; display: grid; justify-items: center; }
+.intro__word {
+  display: flex;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 100%;
+  font-size: 9.45vw; /* 30% smaller than 13.5vw */
+  line-height: 1; /* same box ratio as the wordmark letters (FLIP targets) */
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  visibility: hidden; /* until split into masked letters (no flash) */
+}
+.intro.is-split .intro__word,
+.intro.has-hint .intro__word { visibility: visible; }
+/* each letter rises out of its own mask */
+.intro__mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.06em 0.02em 0.02em;
+  margin: -0.06em -0.02em -0.02em;
+}
+.intro__char {
+  display: inline-block;
+  transform: translateY(105%);
+  transition: transform 0.63s cubic-bezier(0.25, 0.75, 0.3, 1); /* soft rise */
+  will-change: transform;
+}
+.intro.is-in .intro__char { transform: none; }
+/* exit: letters leave upward through their masks (JS) */
+.intro.is-leaving { pointer-events: none; }
+.intro.is-done { display: none; }
+/* the scene settles from slightly above and enlarged; the UI (with the
+   header wordmark) fades in */
+#scene { transition: transform 1.65s cubic-bezier(0.33, 0.7, 0.25, 1); }
+.ui { transition: opacity 1s ease 0.5s, z-index 0s linear 0.5s; } /* z-index: see the modal block */
+html.is-intro #scene { transform: translateY(-4vh) scale(1.06); }
+html.is-intro .ui { opacity: 0; }
+
+.loader__hint {
+  position: absolute;
+  top: calc(50% + 9vw);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.7;
+}
+.loader__hint b { font-weight: 500; }
+
+/* ---------- Project modal (src/modal.js) ----------
+   No panel: the phone and controls sit directly over the blurred, dimmed
+   scene. The device is a full-viewport transparent WebGL view (own
+   renderer) running only while open.
+   Invisible zones left/right of the device step through screenshots and
+   show an accent PREV / NEXT cursor. */
+.modal {
+  --device-half: calc(100vh * 0.1907); /* half the device width: fill 0.8 x (0.72 / 1.51) / 2 */
+  position: fixed;
+  inset: 0;
+  z-index: 4; /* above the UI, below the intro */
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.modal[hidden] { display: none; }
+/* Overlay + device fade (the text fades separately, see the crossfade below).
+   Exit (CONFIG.modal.exitTime 0.28s): the fade starts immediately and ends
+   with the device motion. */
+.modal__scrim,
+.modal__canvas { opacity: 0; transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+.modal.is-open .modal__scrim,
+.modal.is-open .modal__canvas { opacity: 1; }
+.modal.is-closing .modal__scrim,
+.modal.is-closing .modal__canvas { transition: opacity 0.26s cubic-bezier(0.4, 0, 0.6, 1); } /* starts at once */
+/* Crossfade with the page header: the title/description and Close swap
+   with the wordmark/nav (and social links) in one quick fade, both ways. */
+.modal__info,
+.modal .modal__close { opacity: 0; transition: opacity 0.3s ease; }
+.modal.is-open .modal__info,
+.modal.is-open .modal__close { opacity: 1; }
+.modal__scrim {
+  position: absolute;
+  inset: 0;
+  /* lighter overlay, much stronger blur: the covers underneath dissolve
+     into rich colour gradients with no recognisable shapes (was 0.42 / 90px / 0.7) */
+  background: rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(120px) saturate(1.9) brightness(1.08);
+  -webkit-backdrop-filter: blur(120px) saturate(1.9) brightness(1.08);
+}
+.modal__panel {
+  position: absolute;
+  inset: 0;
+}
+.modal__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.modal__info {
+  position: absolute;
+  top: 40.5px; /* measured: shares the wordmark / nav baseline (51px) */
+  left: 40px;
+  width: 300px;
+  pointer-events: none;
+  z-index: 1;
+}
+.modal__title {
+  margin: 0;
+  line-height: 1;
+  /* secondary display face (Archivo, heavy and a little wider = rounder),
+     slightly larger than the 12px UI text; the description is unchanged */
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-size: 20px; /* was 17px */
+  letter-spacing: 0.01em;
+  margin-top: -5.9px; /* keeps the cap baseline on the header row (-3.5px at 17px) */
+}
+.modal__desc:empty { display: none; } /* description removed for now (CONFIG.modal.description = '') */
+.modal__desc {
+  margin: 12px 0 0; /* was 18px */
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: rgba(255, 255, 255, 0.6);
+}
+.modal button {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: color var(--ui-ease);
+}
+.modal button:hover,
+.modal button:focus-visible { outline: none; }
+.modal:focus { outline: none; }
+/* close: plain white label with a small cross to its right, no border or
+   fill; hover = the nav's (acid lime + text scramble, src/scramble.js).
+   Same box as a nav link (12px + 4px padding, centred on the header row),
+   so it shares the wordmark / nav baseline (measured). */
+.modal .modal__close {
+  position: absolute;
+  top: 36.5px;
+  right: 40px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0;
+  line-height: 1;
+  background: none;
+  border: 0;
+  color: #fff;
+  transition: opacity 0.3s ease, color var(--ui-ease);
+}
+.modal .modal__close:hover { color: var(--accent); } /* label and × together, hover only */
+.modal .modal__close:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.8); outline-offset: 4px; }
+.modal__close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+/* PREV / NEXT SCREEN buttons: visually hidden (keyboard and screen
+   readers); with a pointer the black PREV SCREEN / NEXT SCREEN cursor in
+   the zones beside the device does the stepping (see .modal__cursor). */
+.modal .modal__screen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* PREV PROJECT (bottom left) / NEXT PROJECT (bottom right): no container,
+   just a large cover and the label + name beside it, mirrored (cover on the
+   outer edge, text on the inside, both groups anchored to their bottom
+   corners). Covers keep their own aspect ratio and are never cropped (the
+   canvas is sized per project in modal.js, within --cover-h x --cover-w).
+   Hover: the cover grows a little and tilts toward the pointer in 3D with a
+   soft light sheen moving across it (CSS transforms + one gradient layer,
+   pointer position in --px / --py from modal.js); the text never changes.
+   The whole group is one button. */
+.modal .modal__card {
+  --cover-h: 150px; /* cover box: height, and max width for landscape covers */
+  --cover-w: 210px;
+  position: absolute;
+  bottom: 36px;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end; /* text sits on the cover's baseline */
+  gap: 18px;
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.modal .modal__card--prev { left: 40px; }
+.modal .modal__card--next { right: 40px; flex-direction: row-reverse; text-align: right; }
+.modal.is-open .modal__card { opacity: 1; }
+.modal .modal__card:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.8); outline-offset: 6px; }
+.modal__card-cover {
+  display: block;
+  flex: none;
+  perspective: 600px;
+  /* magnetic pull toward the pointer (--mx / --my px, set in modal.js only
+     while the pointer is inside the cover's original bounds, max 7px, max
+     5px toward the text); returns at once when the pointer leaves */
+  transform: translate(var(--mx, 0px), var(--my, 0px));
+  /* return: starts at once, eases out softly (no snap) */
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.modal__card-cover.is-pull { transition-duration: 0.3s; }
+/* Soft light behind each cover: a few overlapping, offset elliptical
+   gradients (irregular, asymmetric) blurred together; nothing bright, no
+   visible edge. The left one is a little stronger, so dark covers separate
+   from the darker left of the background. Static, composited once. */
+.modal .modal__card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: -70px;
+  width: 380px;
+  height: 320px;
+  pointer-events: none;
+  filter: blur(28px);
+}
+.modal .modal__card--prev::before {
+  left: -90px;
+  background:
+    radial-gradient(38% 30% at 34% 52%, rgba(190, 225, 205, 0.341), transparent 70%),
+    radial-gradient(30% 42% at 52% 70%, rgba(170, 210, 200, 0.248), transparent 72%),
+    radial-gradient(26% 22% at 22% 74%, rgba(205, 230, 215, 0.217), transparent 70%),
+    radial-gradient(22% 30% at 62% 40%, rgba(160, 200, 190, 0.155), transparent 72%);
+}
+.modal .modal__card--next::before {
+  right: -90px;
+  background:
+    radial-gradient(34% 28% at 64% 56%, rgba(190, 220, 205, 0.232), transparent 70%),
+    radial-gradient(28% 40% at 44% 72%, rgba(170, 205, 200, 0.171), transparent 72%),
+    radial-gradient(24% 20% at 78% 36%, rgba(200, 225, 210, 0.139), transparent 70%);
+}
+.modal__card-art {
+  position: relative;
+  display: block;
+  border-radius: 0; /* square corners in every state */
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+  transform: rotateX(0deg) rotateY(0deg) scale(1);
+  transform-origin: 50% 50%;
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1); /* soft reset (starts at once) */
+  will-change: transform;
+}
+.modal__card-thumb { display: block; background: rgba(255, 255, 255, 0.06); }
+/* moving reflection: a soft highlight that follows the pointer across the cover */
+.modal__card-glare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 60% at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%), rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 65%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+  pointer-events: none;
+}
+/* all three hover effects only while the pointer is inside the cover's
+   original bounds (.is-pull, set in modal.js); the text never reacts */
+.modal__card-cover.is-pull .modal__card-art {
+  /* --tx / --ty: tilt toward the pointer (-1..1, set in modal.js) */
+  transform: rotateX(calc(var(--ty, 0) * -7deg)) rotateY(calc(var(--tx, 0) * 9deg)) scale(1.05);
+  transition-duration: 0.18s;
+}
+.modal__card-cover.is-pull .modal__card-glare { opacity: 1; transition-duration: 0.3s; }
+.modal__card-text { display: flex; flex-direction: column; gap: 7px; padding-bottom: 2px; }
+.modal__card-label { font-size: 10px; letter-spacing: 0.06em; line-height: 1; color: rgba(255, 255, 255, 0.6); }
+.modal__card-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+/* accent cursor: shown only inside a zone. The outer element only moves
+   (translate to the pointer, zero size, so its origin is the pointer); the
+   inner dot is centred on that point and does all scaling around its own
+   centre, so pressing never shifts it. */
+.modal__cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.modal__cursor-dot {
+  /* PREV SCREEN / NEXT SCREEN: white label + arrow only (no background),
+     centred on the pointer. Its size stays constant; distance from the
+     device only fades it (--o, set in modal.js), and it fades out quickly
+     past the zone's outer limit. Press scales it to 90% around its centre. */
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #fff;
+  font-size: 12px; /* was 10px */
+  letter-spacing: 0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1);
+  transform-origin: 50% 50%;
+  /* quick fade-out */
+  transition: opacity 0.12s ease, transform 0.2s cubic-bezier(0.25, 0.75, 0.3, 1);
+}
+.modal__cursor.is-on .modal__cursor-dot { opacity: var(--o, 1); transition-duration: 0.22s, 0.25s; }
+.modal__cursor.is-on.is-press .modal__cursor-dot { transform: translate(-50%, -50%) scale(0.9); transition-duration: 0.22s, 0.14s; }
+.modal__cursor-arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.modal__cursor:not(.is-prev) .modal__cursor-arrow--prev,
+.modal__cursor.is-prev .modal__cursor-arrow--next { display: none; }
+/* screenshot counter: not shown, kept only as a live region for screen readers */
+.modal__count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* While the project modal is mounted the UI layer sits above it (html
+   .is-modal, until the exit has finished), so the sound control (waveform,
+   scramble hover, toggle) stays visible and usable in its usual place.
+   html.modal-ui (open .. close start) crossfades the header and social links
+   with the modal's own title / Close, quickly and in both directions. */
+html.is-modal .ui { z-index: 5; transition: opacity 1s ease 0.5s, z-index 0s; }
+.ui__top,
+.ui__social { transition: opacity 0.3s ease, visibility 0s linear 0s; }
+html.modal-ui .ui__top,
+html.modal-ui .ui__social { opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s; }
+/* the sound control is hidden in the project preview too (music state and
+   the muffled effect are untouched; it fades back with the header) */
+.ui .ui__sound { transition: opacity 0.3s ease, visibility 0s linear 0s, color var(--ui-ease); }
+html.modal-ui .ui .ui__sound { opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s, color var(--ui-ease); }
