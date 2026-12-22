@@ -19,6 +19,7 @@ import { createContact } from './contact.js';
 import { createRipple } from './ripple.js';
 import { initIntro } from './intro.js';
 import { createProjectModal } from './modal.js';
+import { computeLayout } from './responsive.js';
 
 // ---------- Renderer / scene ----------
 const canvas = document.getElementById('scene');
@@ -102,12 +103,19 @@ let renderScale = 1;
 let redraw = 0; // frames to draw even while the scene is frozen (a resize clears the canvas)
 function pixelRatio(w, h) {
   const R = CONFIG.render;
-  let pr = Math.min(window.devicePixelRatio, R.maxPixelRatio);
+  let pr = Math.min(window.devicePixelRatio, w <= 992 ? R.maxPixelRatioSmall : R.maxPixelRatio);
   if (R.maxPixels) pr = Math.min(pr, Math.sqrt(R.maxPixels / (w * h)));
   return Math.max(0.5, pr * renderScale);
 }
+let layout = computeLayout(window.innerWidth, window.innerHeight, CONFIG); // src/responsive.js
+let onLayout = null; // set once the pages exist
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  if (w !== layout.w || h !== layout.h) {
+    layout = computeLayout(w, h, CONFIG);
+    onLayout?.();
+  }
+  helix.setFit(layout.helix);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(pixelRatio(w, h));
@@ -141,6 +149,34 @@ window.addEventListener('wheel', (e) => {
   boost = THREE.MathUtils.clamp(boost, -M.maxBoost, M.maxBoost);
   hover.release(); // scroll always wins over poster focus
 }, { passive: false });
+
+// Touch: a finger on the scene drags the gallery (or the About text) with it,
+// vertically or horizontally, whichever it starts with; `drag.px` collects the
+// movement and frame() turns it into velocity, so letting go keeps the
+// momentum. Holding still stops the coast. A press that never becomes a drag
+// is a tap (hover.js).
+const drag = { id: null, x: 0, y: 0, axis: '', px: 0 };
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' || drag.id !== null || modal.isOpen) return;
+  drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; drag.axis = ''; drag.px = 0;
+});
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.axis) {
+    if (Math.hypot(dx, dy) < CONFIG.touch.slop) return;
+    drag.axis = page === 'works' && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    hover.release();
+  } else drag.px += drag.axis === 'x' ? dx : -dy; // up / right = forward, like the wheel
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+function endDrag(e) {
+  if (e.pointerType === 'mouse') return;
+  if (e.pointerId === drag.id) drag.id = null;
+  pointer.set(0, 0); // the figure and camera ease back to neutral
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 
 const pointer = new THREE.Vector2();
 const pointerSmooth = new THREE.Vector2();
@@ -205,8 +241,9 @@ initWordmark(document.getElementById('wordmark'), { onClick: () => openWorks() }
 // ---------- Pages: Works / About / Contact ----------
 // One scene; About and Contact each have a progress value that crossfades
 // over the same duration, so switching between them is a single smooth move.
-const about = createAbout({ scene, camera, cfg: CONFIG.about });
-const contact = createContact({ scene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration });
+const about = createAbout({ scene, camera, cfg: CONFIG.about, layout });
+const contact = createContact({ scene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration, layout, links: [...document.querySelectorAll('.ui__contact a')] });
+onLayout = () => { about.setLayout(layout); contact.setLayout(layout); };
 let page = 'works';
 const navLinks = [...document.querySelectorAll('.ui__nav a')];
 function setActive(name) {
@@ -335,8 +372,17 @@ function frame(now) {
   if (!sceneFrozen) t += dt;
 
   const frozen = modal.isOpen; // the project modal pauses the gallery in place
+  const held = drag.id !== null && !frozen;
+  if (held && page === 'about') { about.drag(drag.px, dt, CONFIG.touch); drag.px = 0; }
   if (!frozen) {
-    boost *= Math.exp(-M.boostDecay * dt);
+    if (held && page === 'works') {
+      // finger speed -> gallery speed: posters at the front stay under the finger
+      const perPx = 2 * layout.tan * (layout.works.dist - CONFIG.helix.radius * layout.helix.z) / layout.h;
+      const travel = drag.axis === 'x' ? CONFIG.helix.revolutionsPerPhase * Math.PI * 2 * CONFIG.helix.radius * layout.helix.x : CONFIG.helix.risePerPhase;
+      const goal = THREE.MathUtils.clamp(drag.px / dt * perPx / travel, -CONFIG.touch.maxBoost, CONFIG.touch.maxBoost);
+      boost += (goal - boost) * (1 - Math.exp(-CONFIG.touch.follow * dt));
+      drag.px = 0;
+    } else boost *= Math.exp(-M.boostDecay * dt);
     const target = M.idleSpeed + boost;
     velocity += (target - velocity) * (1 - Math.exp(-M.response * dt));
   }
@@ -354,22 +400,25 @@ function frame(now) {
   about.update(dt, t);
   contact.update(dt, t);
   const ab = about.amount, cb = contact.amount;
-  const D = CONFIG.camera.distance;
+  const LW = layout.works, LA = layout.about, LC = layout.contact; // per page: distance, scale, upward shift
   // character scale levels via the camera: Works (far) < About < Contact (closest)
-  camera.position.z = D + (CONFIG.about.cameraDistance - D) * ab + (CONFIG.contact.cameraDistance - D) * cb;
+  camera.position.z = LW.dist + (LA.dist - LW.dist) * ab + (LC.dist - LW.dist) * cb;
   // Contact: the figure shrinks a little with the camera move (raised hands clear the top edge)
   // each page has its own scale (even on-screen steps), blended (ab + cb <= 1)
-  const WS = CONFIG.character.worksScale, AS = CONFIG.about.characterScale ?? 1;
-  if (character) character.object.scale.setScalar(WS + (AS - WS) * ab + (CONFIG.contact.characterScale - WS) * cb);
+  if (character) character.object.scale.setScalar(LW.scale + (LA.scale - LW.scale) * ab + (LC.scale - LW.scale) * cb);
   // Contact: the figure also rises a little, in step with the growth
   if (character) character.lift = (CONFIG.contact.characterLift || 0) * cb;
   camera.lookAt(0, 0, 0);
+  // portrait About / Contact: the whole view slides up, making room for the text
+  const up = (LA.shift * ab + LC.shift * cb) * layout.h / 2;
+  if (up) camera.setViewOffset(layout.w, layout.h, 0, up, layout.w, layout.h);
+  else if (camera.view?.enabled) camera.clearViewOffset();
   // posters dissolve on the way into About or Contact (never reappear between them)
   const dissolve = Math.min(1, (about.progress + contact.progress) * 1.7);
   helix.setDissolve(dissolve);
   const away = Math.min(1, ab + cb); // stronger edge optics outside Works
   const O = CONFIG.optics, OA = CONFIG.about.optics;
-  optics.uniforms.uStart.value = THREE.MathUtils.lerp(O.start, OA.start, away);
+  optics.uniforms.uStart.value = THREE.MathUtils.lerp(O.start, layout.stacked ? OA.startStacked : OA.start, away);
   optics.uniforms.uCentre.value = THREE.MathUtils.lerp(O.centre, OA.centre, away);
   optics.uniforms.uFalloff.value = THREE.MathUtils.lerp(O.falloff, OA.falloff, away);
   optics.uniforms.uDistortion.value = THREE.MathUtils.lerp(O.distortion, OA.distortion, away);
@@ -410,4 +459,4 @@ let frames = 0;
 requestAnimationFrame(frame);
 
 // handy for tuning from devtools
-window.__hero = { get character() { return character; }, CONFIG, renderer, sceneTarget, governor, background, get sceneFrozen() { return sceneFrozen; }, camera, helix, theme, optics, ripple, grid, hover, modal, audio, about, contact, openAbout, openWorks, openContact, get frames() { return frames; }, get velocity() { return velocity; }, get phase() { return phase; } };
+window.__hero = { get layout() { return layout; }, drag, get character() { return character; }, CONFIG, renderer, sceneTarget, governor, background, get sceneFrozen() { return sceneFrozen; }, camera, helix, theme, optics, ripple, grid, hover, modal, audio, about, contact, openAbout, openWorks, openContact, get frames() { return frames; }, get velocity() { return velocity; }, get phase() { return phase; } };

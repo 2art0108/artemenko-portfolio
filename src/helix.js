@@ -362,6 +362,7 @@ export function createHelix(cfg, posters, light) {
   const { front, back } = cfg.depthScale;
   const E = cfg.envelope;
   const env = { x: 0, v: 0, c: 2 * E.damping * Math.sqrt(E.stiffness) };
+  let fit = { x: 1, z: 1, size: 1 }; // responsive shape (src/responsive.js): width, depth, poster size
 
   return {
     object: group,
@@ -369,6 +370,7 @@ export function createHelix(cfg, posters, light) {
     meshes: items.map((it) => it.mesh),
     items,
     focus,
+    setFit(f) { fit = f; },
     // About transition: 0 = all posters intact, 1 = all dissolved (hidden)
     setDissolve(m) {
       group.visible = m < 1;
@@ -395,7 +397,7 @@ export function createHelix(cfg, posters, light) {
       // Depth-shading range: front and back of the current (widened) cylinder
       // as seen from the camera, so it follows the envelope and camera moves.
       const camAxis = Math.hypot(camPos.x, camPos.z);
-      const reach = (cfg.radius + O.radius) * radiusScale;
+      const reach = (cfg.radius + O.radius) * radiusScale * fit.z;
       uShade.value.set(camAxis - reach, camAxis + reach, SH.back, SH.start);
 
       for (let i = 0; i < items.length; i++) {
@@ -425,8 +427,8 @@ export function createHelix(cfg, posters, light) {
         const r0 = it.radius * radiusScale;
         const r = r0 * sq;
         const slope = (-r0 * E.taper * y * invRy2) / sq; // dr/dy
-        const px = s * r;
-        const pz = c * r;
+        const px = s * r * fit.x;
+        const pz = c * r * fit.z;
         it.mesh.position.set(px, y, pz);
         // Orbital orientation: facing outward along the trajectory.
         const pitch = Math.atan(slope) * E.tilt + Math.sin(t * 0.45 + f) * 0.04 - lean;
@@ -448,14 +450,14 @@ export function createHelix(cfg, posters, light) {
         }
         // Screen direction of travel per unit phase (x from the spin, y from
         // the rise), normalised. Hover uses it to shift the scene along it.
-        const dx = c * r * spinPerPhase;
+        const dx = c * r * fit.x * spinPerPhase;
         const dyp = cfg.risePerPhase * heightScale;
         const dl = 1 / Math.hypot(dx, dyp);
         it.speed = 1 / dl; // world units (x/y) travelled per unit phase
         it.tx = dx * dl;
         it.ty = dyp * dl;
         // Shrink posters as they swing toward the camera, grow them behind.
-        it.mesh.scale.setScalar((back + (front - back) * (c + 1) * 0.5) * (1 + cfg.hoverScale * it.hover) * edge);
+        it.mesh.scale.setScalar((back + (front - back) * (c + 1) * 0.5) * (1 + cfg.hoverScale * it.hover) * edge * fit.size);
 
         // Damped spring toward the velocity-driven bend (semi-implicit Euler).
         const sp = it.spring;

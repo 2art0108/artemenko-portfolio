@@ -12,6 +12,10 @@
 // cfg.click.threshold px (within cfg.click.time) calls onSelect(itemIndex),
 // which opens the project. Posters can't be dragged.
 //
+// Touch: there is no hover, so the finger picks its poster on contact (it
+// swells while held); lifting it without dragging opens the project. main.js
+// calls release() as soon as the finger starts to drag the gallery.
+//
 // Scroll has priority over hover:
 //   - any wheel input calls release(): focus drops at once and the
 //     gallery resumes quickly,
@@ -30,6 +34,7 @@ export function createPosterHover({ scene, camera, helix, canvas, cfg, onSelect 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   let pointerActive = false;
+  let touch = false; // last contact was a finger / pen
 
   // character occluder (never rendered; Raycaster doesn't check .visible)
   const proxy = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, 3.4, 4, 12), new THREE.MeshBasicMaterial());
@@ -61,6 +66,12 @@ export function createPosterHover({ scene, camera, helix, canvas, cfg, onSelect 
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    touch = e.pointerType !== 'mouse';
+    if (touch) { // pick right away: there was no pointermove before the tap
+      ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      pointerActive = true;
+      if (enabled) setCurrent(pick());
+    }
     if (e.button !== 0 || current < 0 || !enabled) return;
     press.index = current;
     press.x = e.clientX;
@@ -70,21 +81,28 @@ export function createPosterHover({ scene, camera, helix, canvas, cfg, onSelect 
 
   window.addEventListener('pointermove', (e) => {
     ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    if (e.pointerType !== 'mouse') { if (touch) pressMoved(e); return; }
+    touch = false;
     // over a UI link/button the poster underneath shouldn't react
     pointerActive = !e.target.closest?.('a, button');
-    // moved too far: not a click
-    if (press.index >= 0 && Math.hypot(e.clientX - press.x, e.clientY - press.y) > cfg.click.threshold) press.index = -1;
+    pressMoved(e);
   });
+  // moved too far: not a click (fingers are less steady than a mouse)
+  function pressMoved(e) {
+    if (press.index >= 0 && Math.hypot(e.clientX - press.x, e.clientY - press.y) > (touch ? cfg.click.touchThreshold : cfg.click.threshold)) press.index = -1;
+  }
+  const lift = (e) => { if (e.pointerType !== 'mouse') pointerActive = false; }; // no hover left behind
   window.addEventListener('pointerup', (e) => {
     const i = press.index;
     press.index = -1;
+    lift(e);
     if (i >= 0 && e.timeStamp - press.t < cfg.click.time * 1000 && onSelect) onSelect(i);
   });
-  window.addEventListener('pointercancel', () => { press.index = -1; });
+  window.addEventListener('pointercancel', (e) => { press.index = -1; lift(e); });
   document.addEventListener('pointerleave', () => { pointerActive = false; });
 
   function pick() {
-    if (!enabled || !pointerActive || Math.abs(ndc.y) > cfg.band) return -1;
+    if (!enabled || !pointerActive || Math.abs(ndc.y) > (touch ? cfg.touchBand : cfg.band)) return -1;
     raycaster.setFromCamera(ndc, camera);
     hits.length = 0;
     raycaster.intersectObjects(targets, false, hits);

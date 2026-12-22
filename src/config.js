@@ -3,6 +3,7 @@
 export const CONFIG = {
   render: {
     maxPixelRatio: 1.5,
+    maxPixelRatioSmall: 2, // phones and tablets (<= 992px): small, dense screens
     maxFps: 60,
     msaa: 4, // samples on the offscreen scene target
     // Performance guards (see README "Performance"):
@@ -336,12 +337,18 @@ export const CONFIG = {
     ease: 7, // hover scale easing (per second; softer, so passing posters swell and settle); amount = helix.hoverScale
     // click on a poster opens the project modal: press + release within
     // `time` seconds, moving no more than `threshold` px (posters can't be dragged)
-    click: { threshold: 6, time: 0.45 },
+    click: { threshold: 6, touchThreshold: 10, time: 0.45 },
+    touchBand: 0.8, // the same limit as `band` for taps (posters are smaller on phones)
     band: 0.6, // ignore posters inside the top/bottom optics (|NDC y| above this)
     // scroll priority: hover detection off above `off` scroll speed (phase/s
     // above idle), back on only below `on` and `quiet` s after the last wheel
     gate: { off: 0.012, on: 0.004, quiet: 0.25 },
   },
+
+  // touch (main.js): the finger drags the gallery / the About text 1:1 and
+  // releases it with inertia. slop = px before a press becomes a drag;
+  // follow = velocity smoothing (per second)
+  touch: { slop: 8, follow: 28, maxBoost: 0.7, aboutMaxSpeed: 26 },
 
   motion: {
     idleSpeed: 0.011, // helix phase per second (1.0 = full loop)
@@ -469,7 +476,7 @@ export const CONFIG = {
     },
     scroll: { sensitivity: 0.017, decay: 3.0, bounce: 9, maxSpeed: 9 },
     // edge optics widen to cover the side text; start lower so the head stays sharp
-    optics: { start: 0.7, centre: 0.6, falloff: 1.25, distortion: 0.115, chroma: 0.0135, ripple: 0.0058 },
+    optics: { start: 0.7, startStacked: 0.78, centre: 0.6, falloff: 1.25, distortion: 0.115, chroma: 0.0135, ripple: 0.0058 },
     background: {
       patch: [0.0025, 0.0085, 0.0062], // linear RGB (less green, was [0.003, 0.013, 0.008]), atmospheric patches (very faint; reduced for a cleaner backdrop)
       patch2: [0.0025, 0.006, 0.0095], // a cooler second hue for the "cosmic" feel
@@ -511,7 +518,8 @@ export const CONFIG = {
     screens: 4, // temporary screenshots per project
     screenPixels: 1782, // screen canvas height (px): native height of the real screenshots (3x)
     fov: 26,
-    fill: 0.8, // device height / viewport height (style.css --device-half follows it); was 0.86
+    fill: 0.8, // device height / viewport height (landscape); was 0.86
+    portraitWidth: 0.7, // portrait screens: the device is at most this fraction of the viewport width
     // device tilt toward the cursor (rad). The angle grows with the cursor's
     // distance from the phone centre (offset over half the viewport, as an
     // ellipse, capped at 1) raised to `curve`: subtle near the centre, up to

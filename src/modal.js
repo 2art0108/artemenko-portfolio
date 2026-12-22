@@ -15,7 +15,13 @@
 //   from the phone centre (smoothed); it eases back to neutral when the
 //   cursor leaves the panel and during screenshot slides.
 
+// - Layout: landscape keeps the phone centred with the project cards beside
+//   it; portrait fits it between the title row and the cards. The counter
+//   under the phone shows on touch screens and in portrait.
+// - Touch: swipe anywhere (or tap the left / right half) to change screens.
+
 import * as THREE from 'three';
+import { isStacked } from './responsive.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -342,8 +348,6 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
       scene.add(rim);
     }
     camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 20);
-    // the device fills cfg.fill of the panel height
-    camera.position.z = (D.height / cfg.fill) / 2 / Math.tan(THREE.MathUtils.degToRad(cfg.fov / 2));
 
     screenTex = new THREE.CanvasTexture(screenCanvas);
     screenTex.colorSpace = THREE.SRGBColorSpace;
@@ -365,9 +369,32 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     }
   }
 
+  // Where the device sits on screen (px): centre and half size.
+  const geo = { cx: 0, cy: 0, hw: 0, hh: 0, tight: false };
+  function measure(r) {
+    let h = r.height * cfg.fill, cy = r.height / 2;
+    if (isStacked(r.width, r.height)) {
+      const card = cards[0].el;
+      const top = closeBtn.getBoundingClientRect().bottom - r.top + 18;
+      const coverH = card.getBoundingClientRect().bottom - r.top - coverBox(card).h;
+      const bottom = coverH - 46; // room for the counter
+      h = Math.min(h, bottom - top, r.width * cfg.portraitWidth * D.height / D.width);
+      cy = (top + bottom) / 2;
+    }
+    geo.hh = h / 2;
+    geo.hw = geo.hh * D.width / D.height;
+    geo.cx = r.left + r.width / 2;
+    geo.cy = r.top + cy;
+    geo.tight = r.width / 2 - geo.hw < 170; // no room beside the device for the label cursor
+    root.style.setProperty('--device-bottom', `${(cy + h / 2).toFixed(1)}px`);
+  }
   function resize() {
     view.force = true;
     const r = panel.getBoundingClientRect();
+    measure(r);
+    // the device fills geo.hh * 2 of the panel height, centred on geo.cy
+    camera.position.z = (D.height * r.height / (geo.hh * 2)) / 2 / Math.tan(THREE.MathUtils.degToRad(cfg.fov / 2));
+    camera.setViewOffset(r.width, r.height, 0, r.top + r.height / 2 - geo.cy, r.width, r.height);
     renderer.setSize(r.width, r.height, false);
     camera.aspect = r.width / r.height;
     camera.updateProjectionMatrix();
@@ -517,15 +544,11 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   const ptr = { x: 0, y: 0, active: false };
   let track = 1; // 0..1, eased: 0 while a slide plays
   let enter = 0; // 1 -> 0 on open: device rises and turns in
-  function deviceCentre() {
-    const r = panel.getBoundingClientRect();
-    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
-  }
   function updateTilt(dt) {
     const T = cfg.tilt;
     let ux = 0, uy = 0;
     if (ptr.active) {
-      const d = deviceCentre();
+      const d = geo;
       const vx = (ptr.x - d.cx) / (window.innerWidth / 2);
       const vy = (ptr.y - d.cy) / (window.innerHeight / 2);
       const m = Math.hypot(vx, vy);
@@ -556,9 +579,7 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   const half = () => halfW || (halfW = cursorDot.offsetWidth / 2) || 56;
   function navAt(x, y) {
     const r = panel.getBoundingClientRect();
-    const hh = r.height * cfg.fill / 2;
-    const hw = hh * D.width / D.height;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const { hh, hw, cx, cy } = geo;
     const d = Math.abs(x - cx) - hw; // distance from the device edge (px)
     if (d <= 0 && Math.abs(y - cy) <= hh) return { kind: 'device' };
     const inBand = Math.abs(y - cy) <= r.height * N.band / 2;
@@ -588,12 +609,35 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
       navSide = n.step;
     }
   }
+  // Touch: a horizontal swipe steps once as soon as it is clearly horizontal;
+  // the click that may follow is ignored.
+  const swipe = { id: null, x: 0, y: 0, done: false };
+  root.addEventListener('pointerdown', (e) => {
+    swipe.done = false;
+    if (e.pointerType === 'mouse' || !isOpen || swipe.id !== null || e.target.closest?.('button')) return;
+    swipe.id = e.pointerId; swipe.x = e.clientX; swipe.y = e.clientY;
+  });
+  for (const t of ['pointerup', 'pointercancel']) {
+    window.addEventListener(t, (e) => {
+      if (e.pointerId === swipe.id) swipe.id = null;
+      if (e.pointerType !== 'mouse') ptr.active = false; // the device settles back to neutral
+    });
+  }
   root.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') {
+      if (e.pointerId !== swipe.id) return;
+      ptr.x = e.clientX; ptr.y = e.clientY; ptr.active = true; // gentle tilt toward the finger
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+      if (!swipe.done && Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy) * 1.2) { swipe.done = true; step(dx < 0 ? 1 : -1); }
+      return;
+    }
     ptr.x = e.clientX;
     ptr.y = e.clientY;
     ptr.active = true;
     cursor.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
-    setNav(!isOpen || e.target.closest?.('button') ? null : navAt(e.clientX, e.clientY));
+    const at = !isOpen || e.target.closest?.('button') ? null : navAt(e.clientX, e.clientY);
+    setNav(geo.tight ? null : at);
+    if (geo.tight && at?.kind === 'device') panel.style.cursor = 'pointer';
     if (isOpen) magnet(e.clientX, e.clientY);
   });
   root.addEventListener('pointerleave', () => { ptr.active = false; setNav(null); magnetRest(); });
@@ -650,6 +694,7 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
 
   // ---- open / close ----
   let lastFocus = null;
+  let openedAt = 0;
   let exiting = false, exitT = 0;
   const ENTER_SPAN = 0.9; // s of the entrance curve the exit replays (enter ~0.04 -> 1)
   function open(project) {
@@ -658,12 +703,14 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     view.force = true;
     exiting = false;
     root.classList.remove('is-closing');
+    openedAt = performance.now();
     load(project);
     tilt.x = tilt.y = 0; track = 1;
     enter = 1;
 
     lastFocus = document.activeElement;
     root.hidden = false;
+    drawThumbs(); // cover sizes are only measurable once shown
     document.documentElement.classList.add('is-modal', 'modal-ui'); // UI layer above the overlay; header crossfades out (style.css)
     resize();
     isOpen = true;
@@ -701,8 +748,8 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     for (const c of cards) {
       const q = posters[(project + c.dir + posters.length) % posters.length];
       c.name.textContent = q.title.toUpperCase();
-      drawThumb(c, q);
     }
+    drawThumbs();
     elDesc.textContent = cfg.description.replace('{name}', p.title);
     updateUi();
     dirty = true;
@@ -713,14 +760,17 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   // at up to 2x for sharpness. A cover that is still loading is drawn once
   // it arrives.
   const COVER_EVEN = 0.85; // aspect from which covers stop growing in area
+  function coverBox(el) { // sizes per breakpoint: style.css, measured from the ruler element
+    const r = el.querySelector('.modal__card-box').getBoundingClientRect();
+    return { w: r.width || 210, h: r.height || 150 };
+  }
+  const drawThumbs = () => { for (const c of cards) drawThumb(c, posters[(current + c.dir + posters.length) % posters.length]); };
   function drawThumb(card, p) {
     const img = p.texture?.image;
     if (!img) return;
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
     if (!iw || !ih) { img.addEventListener?.('load', () => { if (posters[(current + card.dir + posters.length) % posters.length] === p) drawThumb(card, p); }, { once: true }); return; }
-    const cs = getComputedStyle(card.el);
-    const boxH = parseFloat(cs.getPropertyValue('--cover-h')) || 150;
-    const boxW = parseFloat(cs.getPropertyValue('--cover-w')) || 210;
+    const { w: boxW, h: boxH } = coverBox(card.el);
     // the poster's own aspect (its texture canvas can differ, e.g. a real
     // cover drawn into a canvas of another shape; the helix uses p.aspect too)
     const a = p.aspect || iw / ih;
@@ -775,7 +825,7 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   }
 
   root.addEventListener('click', (e) => {
-    if (!isOpen) return;
+    if (!isOpen || swipe.done || performance.now() - openedAt < 350) return; // (the tap that opened it can land here too)
     if (e.target.closest('[data-close]')) { close(); return; }
     const s = e.target.closest('[data-step]'); // visually hidden buttons (keyboard / screen readers)
     if (s) { step(Number(s.dataset.step)); return; }
@@ -783,7 +833,13 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     if (pj) { switchProject(Number(pj.dataset.project)); return; }
     if (e.target.closest('button')) return;
     const n = navAt(e.clientX, e.clientY);
+    const side = e.clientX < geo.cx ? -1 : 1;
+    if (e.pointerType && e.pointerType !== 'mouse') { // touch: left / right half; Close is the only way out
+      if (Math.abs(e.clientY - geo.cy) <= geo.hh) step(side);
+      return;
+    }
     if (n.kind === 'nav') step(n.step);
+    else if (n.kind === 'device' && geo.tight) step(side);
     else if (n.kind === 'outside') close();
   });
   window.addEventListener('keydown', (e) => {
@@ -792,7 +848,7 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   });
-  window.addEventListener('resize', () => { if (isOpen) resize(); });
+  window.addEventListener('resize', () => { if (isOpen) { halfW = 0; drawThumbs(); resize(); } });
 
   return {
     open,

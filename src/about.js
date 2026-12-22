@@ -23,6 +23,11 @@
 // exponential decay (inertia); the position is clamped to [0, end] with a
 // soft rubber band.
 
+// Layout (src/responsive.js): 'side' = the rails above, with type and wrap
+// width scaled to the room beside the figure. 'stacked' (portrait) = one
+// left-aligned column in front of the figure's legs; lines dissolve before
+// they reach the chest. Lines are rebuilt when the viewport size changes.
+
 import * as THREE from 'three';
 
 const SECTIONS = [
@@ -140,12 +145,13 @@ export function lineTexture(text, font, px) {
   return { tex, width: c.width, height: c.height, pad };
 }
 
-export function createAbout({ scene, camera, cfg }) {
+export function createAbout({ scene, camera, cfg, layout }) {
   const T = cfg.text;
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
 
+  let lay = layout; // src/responsive.js
   const lines = []; // { mesh, side, y, delay, label }
   let end = 0; // scroll range (world units)
   let ready = false;
@@ -156,20 +162,31 @@ export function createAbout({ scene, camera, cfg }) {
   let v = 0; // scroll velocity
 
   // ---------- layout (once fonts are available) ----------
+  let fontsReady = false;
   async function build() {
     try {
       await Promise.all([document.fonts.load(HEADLINE_FONT(100)), document.fonts.load(LABEL_FONT(40))]);
     } catch { /* fall back to whatever is available */ }
+    fontsReady = true;
+    layoutLines();
+  }
+  function layoutLines() {
+    for (const L of lines) { group.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh.material.map.dispose(); L.mesh.material.dispose(); }
+    lines.length = 0;
+    const X = lay.aboutText, stacked = lay.stacked;
+    const halfH = lay.tan * (lay.about.dist - X.z);
     const m = document.createElement('canvas').getContext('2d');
     m.font = HEADLINE_FONT(100);
-    const widthOf = (str) => (m.measureText(str).width / 100) * T.size;
-    const lh = T.size * T.lineHeight;
+    const widthOf = (str) => (m.measureText(str).width / 100) * X.size;
+    const maxW = X.wrap * X.size;
+    const lh = X.size * T.lineHeight;
+    const k = X.size / T.size;
     const color = new THREE.Color(T.color);
     const accent = new THREE.Color(T.accent);
 
-    const addLine = (text, side, y, label) => {
+    const addLine = (text, side, y, label, k = 1) => {
       const px = label ? LABEL_TEX_PX : TEX_PX;
-      const size = label ? T.labelSize : T.size;
+      const size = label ? X.label : X.size * k;
       const { tex, width, height, pad } = lineTexture(text, label ? LABEL_FONT : HEADLINE_FONT, px);
       const h = (height / px) * size;
       const w = (width / px) * size;
@@ -185,39 +202,59 @@ export function createAbout({ scene, camera, cfg }) {
       lines.push({ mesh, uniforms, side, y, delay: Math.min(i, 22) * 0.012, label, alpha: label ? 0.9 : 1 });
     };
 
-    let y = T.startY;
+    let y = stacked ? X.startNy * halfH : T.startY * (lay.short ? 0.8 : 1);
     let lastCentre = 0;
     for (const sec of SECTIONS) {
       const top = y;
-      addLine(sec.label.toUpperCase(), sec.side, y + lh * 0.78, true);
+      const side = stacked ? 1 : sec.side; // stacked: every line starts at the left margin
+      addLine(sec.label.toUpperCase(), side, y + Math.max(lh * 0.78, X.size * 0.5 + X.label * 1.1), true);
+      // one entry per line: the section shrinks a little to fit; where that
+      // isn't enough every entry breaks after its dash, so all look alike
+      let fit = 1, split = false;
+      if (sec.nowrap) {
+        const room = maxW * (stacked ? 1 : 1.12); // (the left side has a little more room)
+        fit = Math.min(1, room / Math.max(...sec.paras.map((t) => widthOf(t.toUpperCase()))));
+        if (fit < 0.8) { fit = 1; split = true; }
+      }
       sec.paras.forEach((para, pi) => {
         if (sec.nowrap) {
-          addLine(para.toUpperCase(), sec.side, y, false);
-          y -= lh;
+          const at = para.indexOf('— ') + 1;
+          const rows = split ? [para.slice(0, at), para.slice(at + 1)] : [para];
+          for (const r of rows) { addLine(r.toUpperCase(), side, y, false, fit); y -= lh * fit; }
+          if (split && pi < sec.paras.length - 1) y -= T.paraGap * k;
           return;
         }
         let cur = '';
         for (const word of para.toUpperCase().split(/\s+/)) {
           const test = cur ? `${cur} ${word}` : word;
-          if (cur && widthOf(test) > T.maxWidth) {
-            addLine(cur, sec.side, y, false);
+          if (cur && widthOf(test) > maxW) {
+            addLine(cur, side, y, false);
             y -= lh;
             cur = word;
           } else cur = test;
         }
-        addLine(cur, sec.side, y, false);
+        addLine(cur, side, y, false);
         y -= lh;
-        if (pi < sec.paras.length - 1) y -= T.paraGap;
+        if (pi < sec.paras.length - 1) y -= T.paraGap * k;
       });
       lastCentre = (top + y + lh) / 2;
-      y -= T.sectionGap;
+      y -= T.sectionGap * (stacked ? k * 1.1 : Math.max(k, 0.9));
     }
-    end = Math.max(0, -lastCentre); // finish with the last section centred
+    const was = end;
+    end = Math.max(0, (stacked ? X.endNy * halfH : 0) - lastCentre); // finish with the last section centred
+    if (was > 0) { s *= end / was; v = 0; } // a resize keeps the reading position
     ready = true;
   }
   (window.requestIdleCallback || setTimeout)(() => build());
 
+  let relayout = 0;
   return {
+    // viewport changed: rebuild the lines once the resize settles
+    setLayout(next) {
+      lay = next;
+      clearTimeout(relayout);
+      if (fontsReady) relayout = setTimeout(layoutLines, 120);
+    },
     get target() { return target; },
     get active() { return target === 1; },
     get progress() { return p; },
@@ -225,7 +262,7 @@ export function createAbout({ scene, camera, cfg }) {
     get amount() { return easeInOut(p); },
     // posters dissolve during the first part of the way in (last part out)
     get dissolve() { return clamp01(p * 1.7); },
-    get velocity() { return target === 1 ? v : 0; },
+    get velocity() { return target === 1 ? THREE.MathUtils.clamp(v, -cfg.scroll.maxSpeed, cfg.scroll.maxSpeed) : 0; },
     get scroll() { return s; },
     get end() { return end; },
     enter() {
@@ -246,6 +283,15 @@ export function createAbout({ scene, camera, cfg }) {
       v = THREE.MathUtils.clamp(v, -cfg.scroll.maxSpeed, cfg.scroll.maxSpeed);
       return true;
     },
+    // touch: the finger moved by deltaPx this frame (text follows it 1:1);
+    // after the release the last speed coasts like the wheel's
+    drag(deltaPx, dt, { follow, aboutMaxSpeed }) {
+      if (target !== 1) return;
+      const perPx = 2 * lay.tan * (lay.about.dist - lay.aboutText.z) / lay.h;
+      const out = s < 0 || s > end;
+      const goal = THREE.MathUtils.clamp(deltaPx * perPx / dt, -aboutMaxSpeed, aboutMaxSpeed) * (out ? 0.35 : 1);
+      v += (goal - v) * (1 - Math.exp(-follow * dt));
+    },
     update(dt, time = 0) {
       const step = dt / cfg.duration;
       p = target === 1 ? Math.min(1, p + step) : Math.max(0, p - step);
@@ -262,7 +308,9 @@ export function createAbout({ scene, camera, cfg }) {
       group.visible = ready && p > 0;
       if (!group.visible) return;
 
-      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z - T.z);
+      const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z - lay.aboutText.z);
+      const stacked = lay.stacked, X = lay.aboutText;
+      const lift = lay.about.shift * halfH; // the view is shifted up (main.js); lines are laid out from the screen centre
       for (let i = 0; i < lines.length; i++) {
         const L = lines[i];
         // entry: lines rise in from below, staggered; reverse on exit
@@ -270,13 +318,17 @@ export function createAbout({ scene, camera, cfg }) {
         const y = L.y + s - (1 - e) * T.introRise;
         const ny = y / halfH;
         const ny2 = ny * ny;
-        const fade = 1 - smooth(1.0, 1.22, Math.abs(ny));
+        const fade = (1 - smooth(1.0, 1.22, Math.abs(ny))) * (X.fade ? 1 - smooth(X.fade[0], X.fade[1], ny) : 1) * (X.floor ? smooth(X.floor[0], X.floor[1], ny) : 1);
         const a = e * fade * L.alpha;
         L.mesh.visible = a > 0.002;
         if (!L.mesh.visible) continue;
         L.mesh.material.opacity = a;
         L.uniforms.uEdge.value = smooth(T.edge.start, 1.05, Math.abs(ny));
         L.uniforms.uTime.value = time;
+        if (stacked) {
+          L.mesh.position.set(X.left, y - lift, X.z);
+          continue;
+        }
         // rails are tuned for figure scale 1: widen with cfg.characterScale so
         // the clearance around the (larger) About figure stays the same
         const gap = samplePath(L.side < 0 ? T.paths.left : T.paths.right, ny) * (cfg.characterScale ?? 1);

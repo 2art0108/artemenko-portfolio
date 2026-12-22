@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <title>ARTEMENKO — Portfolio (Helix concept)</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-  <meta name="viewport" content="width=1920" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <!-- Typefaces: IBM Plex Mono (UI) + Archivo Variable (wordmark / headlines) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,6 +33,11 @@
         <a href="#" data-page="contact" data-scramble>CONTACT</a>
       </nav>
     </header>
+    <!-- Contact: transparent links kept over the 3D text (src/contact.js) -->
+    <div class="ui__contact">
+      <a href="mailto:2art0108@gmail.com" aria-label="Email 2art0108@gmail.com" hidden></a>
+      <a href="tel:+380508382156" aria-label="Call +38 (050) 838 21 56" hidden></a>
+    </div>
     <footer class="ui__bottom">
       <nav class="ui__social">
         <a href="https://dribbble.com/Arrrtem" target="_blank" rel="noopener noreferrer" data-scramble>DRIBBBLE</a>
@@ -57,10 +62,12 @@
       <button class="modal__screen modal__screen--prev" type="button" data-step="-1" aria-label="Previous screenshot"></button>
       <button class="modal__screen modal__screen--next" type="button" data-step="1" aria-label="Next screenshot"></button>
       <button class="modal__card modal__card--prev" type="button" data-project="-1" aria-label="Previous project">
+        <span class="modal__card-box" aria-hidden="true"></span>
         <span class="modal__card-cover" aria-hidden="true"><span class="modal__card-art"><canvas class="modal__card-thumb"></canvas><span class="modal__card-glare"></span></span></span>
         <span class="modal__card-text"><span class="modal__card-label">Prev</span><span class="modal__card-name" id="prev-name">PROJECT</span></span>
       </button>
       <button class="modal__card modal__card--next" type="button" data-project="1" aria-label="Next project">
+        <span class="modal__card-box" aria-hidden="true"></span>
         <span class="modal__card-cover" aria-hidden="true"><span class="modal__card-art"><canvas class="modal__card-thumb"></canvas><span class="modal__card-glare"></span></span></span>
         <span class="modal__card-text"><span class="modal__card-label">Next</span><span class="modal__card-name" id="next-name">PROJECT</span></span>
       </button>

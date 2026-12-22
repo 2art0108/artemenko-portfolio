@@ -8,6 +8,74 @@
   --font-display: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
+/* ---------- Responsive scale ----------
+   phone 320-659, tablet 660-992, laptop 993-1440, desktop 1441-1920,
+   wide 1921+. Every value runs linearly from one end of its range to the
+   other, and neighbouring ranges meet, so nothing jumps. The 3D side
+   (camera, spiral, spatial text) is in src/responsive.js.
+   --t: 0 at the start of the current range, 1px at its end. */
+:root {
+  --u: 1px; /* UI unit: grows only on wide screens */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  /* phone */
+  --t: calc((100vw - 320px) / 339);
+  --edge: calc(16px + var(--t) * 8);
+  --gap: calc(14px + var(--t) * 10);
+  --fs-ui: calc(11px + var(--t) * 1);
+  --fs-logo: calc(14px + var(--t) * 2);
+  --fs-title: calc(17px + var(--t) * 2);
+  --cover: calc(56px + var(--t) * 36);
+  --card-gap: calc(9px + var(--t) * 4);
+  --fs-label: 10px;
+  --fs-name: calc(11px + var(--t) * 1);
+  --row: calc(var(--fs-ui) + 8 * var(--u)); /* header row height */
+  --x: max(var(--edge), var(--safe-x));
+  --y-t: calc(var(--edge) * 0.9 + var(--safe-t));
+  --y-b: calc(var(--edge) * 0.9 + var(--safe-b));
+}
+@media (min-width: 660px) { :root {
+  --t: calc((100vw - 660px) / 332);
+  --edge: calc(24px + var(--t) * 4);
+  --gap: calc(24px + var(--t) * 6);
+  --fs-ui: 12px;
+  --fs-logo: 16px;
+  --fs-title: calc(19px + var(--t) * 1);
+  --cover: calc(92px + var(--t) * 26);
+  --card-gap: calc(13px + var(--t) * 2);
+  --fs-name: calc(12px + var(--t) * 1);
+} }
+@media (min-width: 993px) { :root {
+  --t: calc((100vw - 993px) / 447);
+  --edge: calc(28px + var(--t) * 6);
+  --gap: calc(30px + var(--t) * 4);
+  --fs-title: 20px;
+  --cover: calc(118px + var(--t) * 22);
+  --card-gap: calc(15px + var(--t) * 2);
+  --fs-name: calc(13px + var(--t) * 1);
+} }
+@media (min-width: 1441px) { :root {
+  --t: calc((100vw - 1441px) / 479);
+  --edge: calc(34px + var(--t) * 6);
+  --gap: calc(34px + var(--t) * 2);
+  --cover: calc(140px + var(--t) * 10);
+  --card-gap: calc(17px + var(--t) * 1);
+  --fs-name: 14px;
+} }
+@media (min-width: 1921px) { :root {
+  --u: clamp(1px, calc(100vw / 1920), 1.6px);
+  --edge: calc(40 * var(--u));
+  --gap: calc(36 * var(--u));
+  --fs-ui: calc(12 * var(--u));
+  --fs-logo: calc(16 * var(--u));
+  --fs-title: calc(20 * var(--u));
+  --cover: calc(150 * var(--u));
+  --card-gap: calc(18 * var(--u));
+  --fs-label: calc(10 * var(--u));
+  --fs-name: calc(14 * var(--u));
+} }
+
 .font-display {
   font-family: var(--font-display);
   font-weight: 800;
@@ -25,6 +93,10 @@ html, body {
   overflow: hidden;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
 }
 
 #scene {
@@ -32,7 +104,12 @@ html, body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: block;
+  touch-action: none; /* fingers drag the gallery / About text (src/main.js) */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* ---------- Palette (one theme on every page) ----------
@@ -57,7 +134,7 @@ html, body {
   inset: 0;
   pointer-events: none;
   z-index: 2;
-  font-size: 13px;
+  font-size: calc(13 * var(--u));
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -78,22 +155,35 @@ html, body {
 }
 /* white by default, the current page included; acid lime only on hover /
    keyboard focus (the active tab's underline follows via currentColor) */
-.ui a:hover,
 .ui a:focus-visible,
-.ui button:hover,
 .ui button:focus-visible { color: var(--accent); }
+@media (hover: hover) { /* touch: no hover colour left behind after a tap */
+  .ui a:hover,
+  .ui button:hover { color: var(--accent); }
+}
+/* fingers: at least 44px of target around every label */
+@media (pointer: coarse) {
+  .ui a::before,
+  .ui button::before,
+  .modal .modal__close::before { content: ""; position: absolute; inset: -14px calc(var(--gap) / -2); }
+}
+/* Contact links over the 3D text (src/contact.js) */
+.ui__contact a { position: absolute; left: 0; top: 0; }
+.ui__contact a[hidden] { display: none; }
+.ui__contact a:focus-visible { outline: 1px solid var(--accent); outline-offset: 6px; }
+.ui__contact a::before { inset: -8px !important; }
 
 .ui__top,
 .ui__bottom {
   position: absolute;
-  left: 40px;
-  right: 40px;
+  left: var(--x);
+  right: var(--x);
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.ui__top { top: 36px; }
-.ui__bottom { bottom: 36px; }
+.ui__top { top: var(--y-t); }
+.ui__bottom { bottom: var(--y-b); }
 
 /* Wordmark: Archivo 800. Letters are wrapped in spans by src/wordmark.js
    and transformed for the fisheye hover (layout box never changes). */
@@ -102,7 +192,7 @@ html, body {
   font-family: var(--font-display);
   font-stretch: 100%;
   font-weight: 800;
-  font-size: 16px;
+  font-size: var(--fs-logo);
   display: inline-flex;
   white-space: nowrap;
 }
@@ -118,11 +208,12 @@ html, body {
   position: absolute;
   inset: -38px -30px -60px -16px; /* covers the circular letter cloud */
 }
+@media (hover: none) { .ui__logo::after { content: none; } }
 
 .ui__nav,
 .ui__social {
   display: flex;
-  gap: 36px;
+  gap: var(--gap);
   align-items: center;
 }
 
@@ -132,9 +223,9 @@ html, body {
 .ui .ui__social a,
 .ui .ui__sound {
   position: relative;
-  padding: 4px 0;
+  padding: calc(4 * var(--u)) 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -151,8 +242,8 @@ html, body {
 .ui__nav a.is-active::after {
   content: "";
   position: absolute;
-  left: 8px; /* inset 8px each side of the label, still centred */
-  right: 8px;
+  left: calc(8 * var(--u)); /* inset 8px each side of the label, still centred */
+  right: calc(8 * var(--u));
   bottom: 0;
   border-bottom: 1px solid currentColor;
 }
@@ -216,7 +307,7 @@ html, body {
   font-family: var(--font-display);
   font-weight: 800;
   font-stretch: 100%;
-  font-size: 9.45vw; /* 30% smaller than 13.5vw */
+  font-size: clamp(9.45vw, calc(9.45vw + (992px - 100vw) * 0.02), 13vw); /* 30% smaller than 13.5vw; grows to 13vw on phones */
   line-height: 1; /* same box ratio as the wordmark letters (FLIP targets) */
   letter-spacing: -0.035em;
   white-space: nowrap;
@@ -269,14 +360,16 @@ html.is-intro .ui { opacity: 0; }
    Invisible zones left/right of the device step through screenshots and
    show an accent PREV / NEXT cursor. */
 .modal {
-  --device-half: calc(100vh * 0.1907); /* half the device width: fill 0.8 x (0.72 / 1.51) / 2 */
   position: fixed;
   inset: 0;
   z-index: 4; /* above the UI, below the intro */
   display: grid;
   place-items: center;
+  touch-action: none; /* swipes step through the screens (src/modal.js) */
+  user-select: none;
+  -webkit-user-select: none;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -307,6 +400,12 @@ html.is-intro .ui { opacity: 0; }
   backdrop-filter: blur(120px) saturate(1.9) brightness(1.08);
   -webkit-backdrop-filter: blur(120px) saturate(1.9) brightness(1.08);
 }
+@media (max-width: 992px) { /* the same softness relative to the screen, and lighter for phone GPUs */
+  .modal__scrim {
+    backdrop-filter: blur(64px) saturate(1.9) brightness(1.08);
+    -webkit-backdrop-filter: blur(64px) saturate(1.9) brightness(1.08);
+  }
+}
 .modal__panel {
   position: absolute;
   inset: 0;
@@ -320,9 +419,11 @@ html.is-intro .ui { opacity: 0; }
 }
 .modal__info {
   position: absolute;
-  top: 40.5px; /* measured: shares the wordmark / nav baseline (51px) */
-  left: 40px;
-  width: 300px;
+  /* the title's cap baseline sits on the header row's text baseline
+     (0.417 / 0.82: measured baseline offsets of the mono and display faces) */
+  top: calc(var(--y-t) + var(--row) / 2 + var(--fs-ui) * 0.417 - var(--fs-title) * 0.82);
+  left: var(--x);
+  width: calc(100vw - var(--x) * 2 - 90px);
   pointer-events: none;
   z-index: 1;
 }
@@ -334,9 +435,8 @@ html.is-intro .ui { opacity: 0; }
   font-family: var(--font-display);
   font-weight: 800;
   font-stretch: 112%;
-  font-size: 20px; /* was 17px */
+  font-size: var(--fs-title);
   letter-spacing: 0.01em;
-  margin-top: -5.9px; /* keeps the cap baseline on the header row (-3.5px at 17px) */
 }
 .modal__desc:empty { display: none; } /* description removed for now (CONFIG.modal.description = '') */
 .modal__desc {
@@ -367,20 +467,20 @@ html.is-intro .ui { opacity: 0; }
    so it shares the wordmark / nav baseline (measured). */
 .modal .modal__close {
   position: absolute;
-  top: 36.5px;
-  right: 40px;
+  top: calc(var(--y-t) + 0.5px);
+  right: var(--x);
   z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 0;
+  gap: calc(7 * var(--u));
+  padding: calc(4 * var(--u)) 0;
   line-height: 1;
   background: none;
   border: 0;
   color: #fff;
   transition: opacity 0.3s ease, color var(--ui-ease);
 }
-.modal .modal__close:hover { color: var(--accent); } /* label and × together, hover only */
+@media (hover: hover) { .modal .modal__close:hover { color: var(--accent); } } /* label and × together, hover only */
 .modal .modal__close:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.8); outline-offset: 4px; }
 .modal__close svg {
   fill: none;
@@ -409,20 +509,24 @@ html.is-intro .ui { opacity: 0; }
    pointer position in --px / --py from modal.js); the text never changes.
    The whole group is one button. */
 .modal .modal__card {
-  --cover-h: 150px; /* cover box: height, and max width for landscape covers */
-  --cover-w: 210px;
+  /* cover box: height (never more than a fifth of a low screen), and max
+     width for landscape covers */
+  --cover-h: min(var(--cover), 20vh);
+  --cover-w: calc(var(--cover-h) * 1.4);
+  max-width: calc(50vw - var(--x) - 6px);
   position: absolute;
-  bottom: 36px;
+  bottom: var(--y-b);
   z-index: 1;
   display: flex;
   align-items: flex-end; /* text sits on the cover's baseline */
-  gap: 18px;
+  gap: var(--card-gap);
   text-align: left;
   opacity: 0;
   transition: opacity 0.3s ease;
 }
-.modal .modal__card--prev { left: 40px; }
-.modal .modal__card--next { right: 40px; flex-direction: row-reverse; text-align: right; }
+.modal__card-box { position: absolute; width: var(--cover-w); height: var(--cover-h); visibility: hidden; pointer-events: none; } /* measured by modal.js */
+.modal .modal__card--prev { left: var(--x); }
+.modal .modal__card--next { right: var(--x); flex-direction: row-reverse; text-align: right; }
 .modal.is-open .modal__card { opacity: 1; }
 .modal .modal__card:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.8); outline-offset: 6px; }
 .modal__card-cover {
@@ -445,14 +549,14 @@ html.is-intro .ui { opacity: 0; }
   content: "";
   position: absolute;
   z-index: -1;
-  bottom: -70px;
-  width: 380px;
-  height: 320px;
+  bottom: calc(var(--cover-h) * -0.467);
+  width: calc(var(--cover-h) * 2.533);
+  height: calc(var(--cover-h) * 2.133);
   pointer-events: none;
   filter: blur(28px);
 }
 .modal .modal__card--prev::before {
-  left: -90px;
+  left: calc(var(--cover-h) * -0.6);
   background:
     radial-gradient(38% 30% at 34% 52%, rgba(190, 225, 205, 0.341), transparent 70%),
     radial-gradient(30% 42% at 52% 70%, rgba(170, 210, 200, 0.248), transparent 72%),
@@ -460,7 +564,7 @@ html.is-intro .ui { opacity: 0; }
     radial-gradient(22% 30% at 62% 40%, rgba(160, 200, 190, 0.155), transparent 72%);
 }
 .modal .modal__card--next::before {
-  right: -90px;
+  right: calc(var(--cover-h) * -0.6);
   background:
     radial-gradient(34% 28% at 64% 56%, rgba(190, 220, 205, 0.232), transparent 70%),
     radial-gradient(28% 40% at 44% 72%, rgba(170, 205, 200, 0.171), transparent 72%),
@@ -496,15 +600,20 @@ html.is-intro .ui { opacity: 0; }
   transition-duration: 0.18s;
 }
 .modal__card-cover.is-pull .modal__card-glare { opacity: 1; transition-duration: 0.3s; }
-.modal__card-text { display: flex; flex-direction: column; gap: 7px; padding-bottom: 2px; }
-.modal__card-label { font-size: 10px; letter-spacing: 0.06em; line-height: 1; color: rgba(255, 255, 255, 0.6); }
+.modal__card-text { display: flex; flex-direction: column; gap: calc(7 * var(--u)); padding-bottom: 2px; min-width: 0; }
+.modal__card-label { font-size: var(--fs-label); letter-spacing: 0.06em; line-height: 1; color: rgba(255, 255, 255, 0.6); }
 .modal__card-name {
   font-family: var(--font-display);
   font-weight: 800;
   font-stretch: 112%;
-  font-size: 14px;
+  font-size: var(--fs-name);
   letter-spacing: 0.01em;
-  line-height: 1;
+  line-height: 1.1;
+  margin: -0.05em 0;
+}
+@media (max-width: 659px) {
+  .modal__card-name { font-stretch: 100%; }
+  .modal .modal__card { --cover-w: min(var(--cover-h) * 1.4, 50vw - var(--x) - var(--card-gap) - 88px); } /* room for the longest name */
 }
 /* accent cursor: shown only inside a zone. The outer element only moves
    (translate to the pointer, zero size, so its origin is the pointer); the
@@ -531,7 +640,7 @@ html.is-intro .ui { opacity: 0; }
   align-items: center;
   gap: 9px;
   color: #fff;
-  font-size: 12px; /* was 10px */
+  font-size: var(--fs-ui);
   letter-spacing: 0.06em;
   line-height: 1;
   white-space: nowrap;
@@ -546,7 +655,9 @@ html.is-intro .ui { opacity: 0; }
 .modal__cursor-arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .modal__cursor:not(.is-prev) .modal__cursor-arrow--prev,
 .modal__cursor.is-prev .modal__cursor-arrow--next { display: none; }
-/* screenshot counter: not shown, kept only as a live region for screen readers */
+/* screenshot counter: with a mouse beside the device it is only a live region
+   for screen readers; on touch screens and in portrait it shows under the
+   device, where the PREV / NEXT cursor can't (--device-bottom: modal.js) */
 .modal__count {
   position: absolute;
   width: 1px;
@@ -555,6 +666,25 @@ html.is-intro .ui { opacity: 0; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (hover: none), (max-aspect-ratio: 1199/1000) {
+  .modal__count {
+    left: 50%;
+    top: calc(var(--device-bottom, 88vh) + 13px);
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    transform: translateX(-50%);
+    line-height: 1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .modal__count-total { opacity: 0.55; }
+  .modal.is-open .modal__count { opacity: 1; }
 }
 
 /* While the project modal is mounted the UI layer sits above it (html
