@@ -68,7 +68,7 @@ export function createContact({ scene, camera, cfg, text, duration, layout, link
       const padW = (pad / px) * size;
       const geo = new THREE.PlaneGeometry(w, h);
       // pivot on the inner edge (the edge facing the character)
-      geo.translate(side < 0 ? -w / 2 + padW : w / 2 - padW, 0, 0);
+      if (!X.centred) geo.translate(side < 0 ? -w / 2 + padW : w / 2 - padW, 0, 0);
       const { mat, uniforms } = textMaterial(tex, label ? accent : color, text.edge);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.renderOrder = 10;

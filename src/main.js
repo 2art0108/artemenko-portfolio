@@ -430,7 +430,7 @@ function frame(now) {
   // each page has its own scale (even on-screen steps), blended (ab + cb <= 1)
   if (character) character.object.scale.setScalar(LW.scale + (LA.scale - LW.scale) * ab + (LC.scale - LW.scale) * cb);
   // Contact: the figure also rises a little, in step with the growth
-  if (character) character.lift = (CONFIG.contact.characterLift || 0) * cb;
+  if (character) character.lift = LA.lift * ab + LC.lift * cb;
   camera.lookAt(0, 0, 0);
   // portrait About / Contact: the whole view slides up, making room for the text
   const up = (LA.shift * ab + LC.shift * cb) * layout.h / 2;
@@ -475,7 +475,9 @@ function frame(now) {
   renderer.render(scene, camera); // also resolves MSAA + rebuilds mips
   const hasText = about.progress > 0 || contact.progress > 0;
   optics.uniforms.uText.value = hasText ? 1 : 0;
-  optics.uniforms.uTextFade.value = layout.stacked ? 1 : 0;
+  // portrait: phones melt the text away at the edges; tablets keep the plain glass, except in
+  // Contact, where the glass would only throw a stray coloured strip below the static text
+  optics.uniforms.uTextFade.value = !layout.stacked ? 0 : layout.bp === 'phone' ? 1 : cb;
   if (hasText) {
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(textTarget);

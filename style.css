@@ -32,12 +32,11 @@
   --fs-name: calc(11px + var(--t) * 1);
   --row: calc(var(--fs-ui) + 8 * var(--u)); /* header row height */
   --x: max(var(--edge), var(--safe-x));
-  --ky: 0.9; /* top / bottom margin relative to the side margin (tablet, laptop: half) */
+  --ky: 0.9; /* top / bottom margin relative to the side margin */
   --y-t: calc(var(--edge) * var(--ky) + var(--safe-t));
   --y-b: calc(var(--edge) * var(--ky) + var(--safe-b));
 }
 @media (min-width: 660px) { :root {
-  --ky: 0.45;
   --t: calc((100vw - 660px) / 332);
   --edge: calc(24px + var(--t) * 4);
   --gap: calc(24px + var(--t) * 6);
@@ -58,7 +57,6 @@
   --fs-name: calc(13px + var(--t) * 1);
 } }
 @media (min-width: 1441px) { :root {
-  --ky: 0.9;
   --t: calc((100vw - 1441px) / 479);
   --edge: calc(34px + var(--t) * 6);
   --gap: calc(34px + var(--t) * 2);
@@ -667,6 +665,29 @@ html.is-intro .ui { opacity: 0; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- Tablet and laptop: one even margin on all four sides ----------
+   The letters themselves (cap tops / baselines), not their boxes, sit --x
+   from the top / bottom edge, the same distance as from the sides, on every
+   page and in the case view; the covers' bottom edge too. The factors are the
+   fonts' own metrics at line-height 1: space above the capitals (Archivo
+   0.148em, Plex Mono 0.177em) and below the baseline (Plex Mono 0.125em);
+   4px is the links' padding. */
+@media (min-width: 660px) and (max-width: 1440.98px) {
+  :root {
+    --y-t: calc(var(--x) + var(--safe-t));
+    --y-b: calc(var(--x) + var(--safe-b));
+    --mono-t: calc(var(--y-t) - 4px - var(--fs-ui) * 0.177);
+  }
+  .ui__top { top: 0; align-items: flex-start; }
+  .ui .ui__logo { margin-top: calc(var(--y-t) - var(--fs-logo) * 0.148); }
+  .ui__nav { margin-top: var(--mono-t); margin-right: -0.8px; } /* (the last letter's spacing and side bearing) */
+  .ui .ui__nav a { top: 0; }
+  .ui__bottom { bottom: calc(var(--y-b) - 4px - var(--fs-ui) * 0.125); }
+  #sound-state { min-width: 0; margin-right: -0.8px; } /* ON ends at the margin too (no reserved third letter) */
+  .modal__info { top: calc(var(--y-t) - var(--fs-title) * 0.148); }
+  .modal .modal__close { top: var(--mono-t); }
 }
 
 /* While the project modal is mounted the UI layer sits above it (html

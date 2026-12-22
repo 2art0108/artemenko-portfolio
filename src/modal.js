@@ -372,14 +372,20 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   // Where the device sits on screen (px): centre and half size.
   const geo = { w: 0, h: 0, cx: 0, cy: 0, hw: 0, hh: 0, tight: false };
   function measure(r) {
-    let h = r.height * cfg.fill, cy = r.height / 2;
+    const tablet = r.width >= 660 && r.width < 993;
+    let h = r.height * cfg.fill * (tablet ? 0.94 : 1), cy = r.height / 2;
     if (isStacked(r.width, r.height)) {
       const card = cards[0].el;
       const top = closeBtn.getBoundingClientRect().bottom - r.top + 18;
       const coverH = card.getBoundingClientRect().bottom - r.top - coverBox(card).h;
       const bottom = coverH - 22;
-      h = Math.min(h, bottom - top, r.width * cfg.portraitWidth * D.height / D.width);
-      cy = (top + bottom) / 2;
+      const maxW = r.width * cfg.portraitWidth * D.height / D.width;
+      if (r.width < 660) {
+        h = Math.min(h, bottom - top, maxW);
+        cy = (top + bottom) / 2;
+      } else { // tablet: exactly in the middle of the screen, clear of the title and the covers
+        h = Math.min(r.height * 0.72, 2 * Math.min(cy - top, bottom - cy), maxW);
+      }
     }
     geo.hh = h / 2;
     geo.hw = geo.hh * D.width / D.height;

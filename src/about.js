@@ -324,7 +324,7 @@ export function createAbout({ scene, camera, cfg, layout }) {
         L.uniforms.uEdge.value = smooth(T.edge.start, 1.05, Math.abs(ny));
         L.uniforms.uTime.value = time;
         if (stacked) {
-          const b = X.bow ? 1 : 0;
+          const b = X.bend || 0; // how much of the desktop wall's curve
           L.mesh.position.set(X.left + (X.bow || 0) * ny2, y - lift, X.z - b * 0.5 * ny2);
           L.mesh.rotation.y = b * (0.05 + T.tiltCurve * ny2);
           L.mesh.rotation.x = b * -ny * T.pitch;

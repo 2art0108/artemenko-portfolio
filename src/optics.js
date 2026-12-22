@@ -32,7 +32,7 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
       // About / Contact text: its own full-resolution layer (premultiplied)
       tText: { value: null },
       uText: { value: 0 }, // 1 while there is text to draw
-      uTextFade: { value: 0 }, // 1: text melts away inside the edge band (portrait, where it would smear behind the header / footer)
+      uTextFade: { value: 0 }, // 1: text melts away inside the edge band (portrait phones, tablet Contact)
       uTextLod: { value: 0 }, // log2(text / scene resolution): same blur width
       uResolution: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
