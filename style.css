@@ -32,10 +32,12 @@
   --fs-name: calc(11px + var(--t) * 1);
   --row: calc(var(--fs-ui) + 8 * var(--u)); /* header row height */
   --x: max(var(--edge), var(--safe-x));
-  --y-t: calc(var(--edge) * 0.9 + var(--safe-t));
-  --y-b: calc(var(--edge) * 0.9 + var(--safe-b));
+  --ky: 0.9; /* top / bottom margin relative to the side margin (tablet, laptop: half) */
+  --y-t: calc(var(--edge) * var(--ky) + var(--safe-t));
+  --y-b: calc(var(--edge) * var(--ky) + var(--safe-b));
 }
 @media (min-width: 660px) { :root {
+  --ky: 0.45;
   --t: calc((100vw - 660px) / 332);
   --edge: calc(24px + var(--t) * 4);
   --gap: calc(24px + var(--t) * 6);
@@ -56,6 +58,7 @@
   --fs-name: calc(13px + var(--t) * 1);
 } }
 @media (min-width: 1441px) { :root {
+  --ky: 0.9;
   --t: calc((100vw - 1441px) / 479);
   --edge: calc(34px + var(--t) * 6);
   --gap: calc(34px + var(--t) * 2);
@@ -266,9 +269,9 @@ html, body {
   stroke-linejoin: round;
   margin: -6px 0.15ch -6px 0; /* 22px tall art in the 10px line: swings freely, no layout shift */
   /* SOUND OFF: invisible (it keeps its slot, so the text never moves).
-     Fading out takes as long as the record slowing down (~1.1 s). */
+     It leaves at once with the click, ahead of the record slowing down. */
   opacity: 0;
-  transition: opacity 1.1s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.45s cubic-bezier(0.25, 0.6, 0.3, 1);
 }
 /* music playing (label reads SOUND OFF): fades in while the record spins up */
 .ui__sound[data-playing="true"] .ui__wave {
@@ -655,9 +658,7 @@ html.is-intro .ui { opacity: 0; }
 .modal__cursor-arrow { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .modal__cursor:not(.is-prev) .modal__cursor-arrow--prev,
 .modal__cursor.is-prev .modal__cursor-arrow--next { display: none; }
-/* screenshot counter: with a mouse beside the device it is only a live region
-   for screen readers; on touch screens and in portrait it shows under the
-   device, where the PREV / NEXT cursor can't (--device-bottom: modal.js) */
+/* screenshot counter: never shown, only a live region for screen readers */
 .modal__count {
   position: absolute;
   width: 1px;
@@ -666,25 +667,6 @@ html.is-intro .ui { opacity: 0; }
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (hover: none), (max-aspect-ratio: 1199/1000) {
-  .modal__count {
-    left: 50%;
-    top: calc(var(--device-bottom, 88vh) + 13px);
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    transform: translateX(-50%);
-    line-height: 1;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-  }
-  .modal__count-total { opacity: 0.55; }
-  .modal.is-open .modal__count { opacity: 1; }
 }
 
 /* While the project modal is mounted the UI layer sits above it (html

@@ -19,10 +19,7 @@
 // blocks, so the 3D text can be tapped, focused and read by screen readers.
 
 import * as THREE from 'three';
-import { HEADLINE_FONT, LABEL_FONT, textMaterial, lineTexture } from './about.js';
-
-const TEX_PX = 160; // canvas px per em (large type stays crisp up close)
-const LABEL_TEX_PX = 48;
+import { HEADLINE_FONT, LABEL_FONT, textMaterial, lineTexture, texPx } from './about.js';
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -63,8 +60,8 @@ export function createContact({ scene, camera, cfg, text, duration, layout, link
     const lh = X.size * cfg.lineHeight;
 
     const add = (str, side, y, label, block) => {
-      const px = label ? LABEL_TEX_PX : TEX_PX;
       const size = label ? X.label : X.size;
+      const px = texPx(size, X, lay.pr, str.length);
       const { tex, width, height, pad } = lineTexture(str, label ? LABEL_FONT : HEADLINE_FONT, px);
       const h = (height / px) * size;
       const w = (width / px) * size;

@@ -31,6 +31,9 @@ export function edgePx(w) {
   return range(w, 320, 659, 16, 24);
 }
 
+// top / bottom margin of the header and footer rows (--y-t / --y-b)
+export const edgeYPx = (w) => edgePx(w) * (w >= 660 && w < 1441 ? 0.45 : 0.9);
+
 export function computeLayout(w, h, C) {
   const aspect = w / h;
   const bp = breakpointOf(w);
@@ -43,29 +46,36 @@ export function computeLayout(w, h, C) {
   // ---- camera: distance, and how far the figure sits above the centre
   // (fraction of half the view height) ----
   const fit = 2.0 / (aspect * tan); // the figure (hands included) fits the width
-  const works = { dist: Math.max(C.camera.distance, fit), shift: 0, scale: C.character.worksScale };
+  // tablets (and any larger portrait screen): a more compact Works scene
+  const compact = w >= 660 && (stacked || w < 993);
+  const tall = stacked && w >= 660; // portrait tablet pages
+  const W = C.character.worksScale;
+  const works = { dist: Math.max(C.camera.distance * (compact ? 1.13 : 1), fit), shift: 0, scale: W };
   const page = (P, k, shift) => (stacked
     ? { dist: Math.max(15.7, fit), shift, scale: (A.characterScale ?? 1) * k }
     : { dist: P.cameraDistance, shift: 0, scale: P.characterScale ?? 1 });
-  const about = page(A, 1, 0.32);
-  const contact = page(K, 1.05, 0.28);
+  // portrait tablet: the figure grows Works < About < Contact on screen
+  // (size on screen ~ scale / distance; `grow` is relative to Works)
+  const step = (dist, grow, shift) => ({ dist, shift, scale: W * grow * dist / works.dist });
+  const about = tall ? step(Math.max(14.2, fit), 1.09, 0.16) : page(A, 1, 0.32);
+  const contact = tall ? step(Math.max(14.2, fit), 1.13, 0.16) : page(K, 1.05, 0.28);
 
   // ---- spiral: narrower and slightly smaller posters as the view narrows ----
   const halfW = works.dist * tan * aspect;
-  const kx = clamp(1.06 * halfW / C.helix.radius, 0.5, 1);
+  const kx = clamp((compact ? 0.82 : 1.06) * halfW / C.helix.radius, 0.5, 1);
   const helix = { x: kx, z: 1 - (1 - kx) * 0.45, size: 1 - (1 - kx) * 0.42 };
 
   // ---- text (world units at the text plane; perPx = world units per px) ----
   const kMax = short ? 1.3 : 1;
   const view = (dist, z) => { const hh = tan * (dist - z); return { halfH: hh, halfW: hh * aspect, perPx: 2 * hh / h }; };
 
-  const footer = -1 + 2 * (edge + 26) / h; // top of the footer row (-1 bottom .. 1 top)
+  const footer = -1 + 2 * (edgeYPx(w) + 26) / h; // top of the footer row (-1 bottom .. 1 top)
   const floor = [footer, footer + 0.13];
   let aboutText, contactText;
   if (stacked) {
     const z = 1.6; // in front of the figure
     const va = view(about.dist, z), vc = view(contact.dist, z);
-    const px = w < 660 ? range(w, 320, 659, 21, 34) : range(w, 660, 1300, 34, 52);
+    const px = tall ? range(w, 660, 1024, 30, 42) : w < 660 ? range(w, 320, 659, 21, 34) : range(w, 660, 1300, 34, 52);
     aboutText = {
       z, left: -va.halfW + edge * va.perPx,
       size: px * va.perPx, label: range(w, 320, 992, 11, 13) * va.perPx,
@@ -74,8 +84,21 @@ export function computeLayout(w, h, C) {
       fade: [0.02, 0.24], // lines dissolve before they reach the figure's chest
       floor, // ... and before they run into the footer
     };
-    const cpx = Math.min((w - edge * 2) / 12.7, h * 0.052, 52);
+    if (tall) {
+      // narrower column, centred; its left edge follows a shallow arc and the
+      // lines tilt like the desktop text wall. The text starts below the
+      // figure and travels all the way up over it.
+      const width = w * 0.66;
+      Object.assign(aboutText, {
+        left: (-width / 2 - w * 0.03) * va.perPx, wrap: width / px,
+        bow: w * 0.075 * va.perPx, startNy: -0.6, endNy: 0,
+        fade: [-footer - 0.1, -footer + 0.05],
+      });
+    }
+    const cpx = tall ? range(w, 660, 1024, 31, 42) : Math.min((w - edge * 2) / 12.7, h * 0.052, 52);
     contactText = { z, left: -vc.halfW + edge * vc.perPx, size: cpx * vc.perPx, label: range(w, 320, 992, 11, 13) * vc.perPx, startNy: -0.4 };
+    if (tall) { contactText.left = -contactText.size * 12.4 / 2; contactText.startNy = -0.57; }
+    aboutText.perPx = va.perPx; contactText.perPx = vc.perPx;
   } else {
     const va = view(about.dist, A.text.z), vc = view(contact.dist, A.text.z);
     const avail = va.halfW - 2.0 * (A.characterScale ?? 1) - edge * va.perPx;
@@ -84,6 +107,7 @@ export function computeLayout(w, h, C) {
     const room = vc.halfW - K.rail - edge * vc.perPx;
     const kc = clamp(room / 3.65, 0.4, kMax);
     contactText = { z: A.text.z, size: K.size * kc, label: Math.max(A.text.labelSize * kc, 10 * vc.perPx), k: kc };
+    aboutText.perPx = va.perPx; contactText.perPx = vc.perPx;
   }
 
   return { w, h, aspect, bp, stacked, short, edge, tan, works, about, contact, helix, aboutText, contactText };

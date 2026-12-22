@@ -29,6 +29,11 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
     depthWrite: false,
     uniforms: {
       tDiffuse: { value: null },
+      // About / Contact text: its own full-resolution layer (premultiplied)
+      tText: { value: null },
+      uText: { value: 0 }, // 1 while there is text to draw
+      uTextFade: { value: 0 }, // 1: text melts away inside the edge band (portrait, where it would smear behind the header / footer)
+      uTextLod: { value: 0 }, // log2(text / scene resolution): same blur width
       uResolution: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
       uVelocity: { value: 0 },
@@ -52,7 +57,8 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
     `,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse;
+      uniform sampler2D tDiffuse, tText;
+      uniform float uText, uTextLod, uTextFade;
       uniform vec2 uResolution;
       uniform float uTime, uVelocity, uStart, uMaxLod, uChroma, uDistortion, uRipple, uCentre, uFalloff;
       uniform vec3 uFrost;
@@ -87,9 +93,11 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
         float hx = 1.0 - smoothstep(uCentre, uFalloff, abs(vUv.x - 0.5) * 2.0);
         float e = smoothstep(uStart, 1.0, d) * hx;
         vec3 col;
+        vec3 tc = vec3(0.0), ta = vec3(0.0); // text colour and coverage, per channel (RGB split)
 
         if (e < 0.0005) {
           col = textureLod(tDiffuse, suv, 0.0).rgb;
+          if (uText > 0.0) { vec4 t = textureLod(tText, suv, 0.0); tc = t.rgb; ta = vec3(t.a); }
         } else {
           float side = sign(vUv.y - 0.5);
           float e2 = e * e;
@@ -117,7 +125,15 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
             acc.r += textureLod(tDiffuse, p + ca, lod).r;
             acc.g += textureLod(tDiffuse, p, lod).g;
             acc.b += textureLod(tDiffuse, p - ca, lod).b;
+            if (uText > 0.0) {
+              float tl = lod + uTextLod * min(lod, 1.0); // (sharp where there is no blur)
+              vec4 r = textureLod(tText, p + ca, tl), g = textureLod(tText, p, tl), b = textureLod(tText, p - ca, tl);
+              tc += vec3(r.r, g.g, b.b) * 0.125;
+              ta += vec3(r.a, g.a, b.a) * 0.125;
+            }
           }
+          float tf = 1.0 - uTextFade * smoothstep(0.12, 0.6, e);
+          tc *= tf; ta *= tf;
           col = acc * 0.125;
           // Faint frost toward the theme background so the edge reads as glass.
           col = mix(col, uFrost, e2 * e * 0.08);
@@ -133,6 +149,7 @@ export function createOpticsMaterial(cfg, rippleUniforms, rippleCfg, light) {
         float field = mix(uLightField.x, uLightField.y, lt);
         float opaque = textureLod(tDiffuse, suv, 0.0).a;
         col *= mix(1.0, field, opaque);
+        col = col * (1.0 - ta) + tc; // the text keeps full brightness everywhere
 
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>

@@ -2,8 +2,9 @@
 // An SVG path stroked with currentColor (so it follows the text colour, the
 // theme and the hover inversion for free). Its height follows the live music
 // amplitude (audio.level(), smoothed), and the shape travels faster when the
-// music is louder. When sound is off the amplitude falls with the record
-// slow-down and the line settles flat. The loop only runs while something
+// music is louder. When sound is switched off the line settles flat right
+// away on its own (it no longer listens to the audio, which can lag or stall
+// on tablets while the record slows down). The loop only runs while something
 // moves; a flat line costs nothing.
 
 const W = 24; // viewBox units = CSS px
@@ -14,6 +15,7 @@ const CURVE = 0.7; // <1 lifts quieter passages so the line stays lively
 const PUNCH = 0.55; // extra kick from sudden level rises (transients)
 const ATTACK = 28; // per second
 const RELEASE = 6;
+const OFF = 9; // per second: settling once the sound is switched off
 
 export function initSoundWave(svg, audio) {
   const path = svg.querySelector('path');
@@ -40,10 +42,10 @@ export function initSoundWave(svg, audio) {
   function tick(now) {
     const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
-    const lvl = Math.min(1, Math.pow(audio.level() * GAIN, CURVE));
+    const lvl = audio.on ? Math.min(1, Math.pow(audio.level() * GAIN, CURVE)) : 0;
     slow += (lvl - slow) * (1 - Math.exp(-3 * dt));
-    const target = Math.min(1, lvl + Math.max(0, lvl - slow) * PUNCH * 2);
-    const k = 1 - Math.exp(-(target > amp ? ATTACK : RELEASE) * dt);
+    const target = !audio.on ? 0 : Math.min(1, lvl + Math.max(0, lvl - slow) * PUNCH * 2);
+    const k = 1 - Math.exp(-(!audio.on ? OFF : target > amp ? ATTACK : RELEASE) * dt);
     amp += (target - amp) * k;
     phase += dt * (3 + amp * 11);
     const flat = !audio.on && amp < 0.004;

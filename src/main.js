@@ -88,8 +88,18 @@ const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
   minFilter: THREE.LinearMipmapLinearFilter,
   magFilter: THREE.LinearFilter,
 });
+// About / Contact text: same camera, own layer at the canvas resolution
+const textScene = new THREE.Scene();
+const textTarget = new THREE.WebGLRenderTarget(1, 1, {
+  colorSpace: THREE.SRGBColorSpace,
+  depthBuffer: false,
+  generateMipmaps: true,
+  minFilter: THREE.LinearMipmapLinearFilter,
+  magFilter: THREE.LinearFilter,
+});
 const optics = createOpticsMaterial(CONFIG.optics, ripple.uniforms, CONFIG.ripple, CONFIG.light);
 optics.uniforms.tDiffuse.value = sceneTarget.texture;
+optics.uniforms.tText.value = textTarget.texture;
 const postScene = new THREE.Scene();
 const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), optics);
@@ -107,20 +117,29 @@ function pixelRatio(w, h) {
   if (R.maxPixels) pr = Math.min(pr, Math.sqrt(R.maxPixels / (w * h)));
   return Math.max(0.5, pr * renderScale);
 }
-let layout = computeLayout(window.innerWidth, window.innerHeight, CONFIG); // src/responsive.js
+// The canvas and the text layer use the display's own density (never lowered by
+// the governor); only the 3D scene target is budgeted by pixelRatio().
+function canvasRatio(w, h) {
+  const R = CONFIG.render;
+  return Math.max(1, Math.min(window.devicePixelRatio, w < 660 ? R.canvasRatioPhone : R.canvasRatio, Math.sqrt(R.canvasMaxPixels / (w * h))));
+}
+const measureLayout = (w, h) => ({ ...computeLayout(w, h, CONFIG), pr: canvasRatio(w, h) });
+let layout = measureLayout(window.innerWidth, window.innerHeight); // src/responsive.js
 let onLayout = null; // set once the pages exist
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  if (w !== layout.w || h !== layout.h) {
-    layout = computeLayout(w, h, CONFIG);
+  if (w !== layout.w || h !== layout.h || canvasRatio(w, h) !== layout.pr) {
+    layout = measureLayout(w, h);
     onLayout?.();
   }
   helix.setFit(layout.helix);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pixelRatio(w, h));
+  if (renderer.getPixelRatio() !== layout.pr) renderer.setPixelRatio(layout.pr);
   renderer.setSize(w, h);
-  const pr = renderer.getPixelRatio();
+  textTarget.setSize(Math.round(w * layout.pr), Math.round(h * layout.pr));
+  const pr = pixelRatio(w, h);
+  optics.uniforms.uTextLod.value = Math.log2(layout.pr / pr);
   background.setSize(w * pr * CONFIG.render.backgroundScale, h * pr * CONFIG.render.backgroundScale);
   redraw = 2;
   sceneTarget.setSize(Math.round(w * pr), Math.round(h * pr));
@@ -241,8 +260,8 @@ initWordmark(document.getElementById('wordmark'), { onClick: () => openWorks() }
 // ---------- Pages: Works / About / Contact ----------
 // One scene; About and Contact each have a progress value that crossfades
 // over the same duration, so switching between them is a single smooth move.
-const about = createAbout({ scene, camera, cfg: CONFIG.about, layout });
-const contact = createContact({ scene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration, layout, links: [...document.querySelectorAll('.ui__contact a')] });
+const about = createAbout({ scene: textScene, camera, cfg: CONFIG.about, layout });
+const contact = createContact({ scene: textScene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration, layout, links: [...document.querySelectorAll('.ui__contact a')] });
 onLayout = () => { about.setLayout(layout); contact.setLayout(layout); };
 let page = 'works';
 const navLinks = [...document.querySelectorAll('.ui__nav a')];
@@ -310,14 +329,16 @@ const governor = (() => {
   const gl = renderer.getContext();
   const ext = A?.enabled ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
   const pending = [];
+  let ceiling = 1, sinceUp = 99; // a step up that had to be undone is not tried again
   let active = null, sum = 0, n = 0, calm = 0, winStart = 0, ema = 0; // ema: smoothed GPU ms (devtools)
   function settle(now) {
     if (!A?.enabled || n < 20 || now - winStart < 2000) return;
     const avg = sum / n;
     sum = 0; n = 0; winStart = now;
     let next = renderScale;
-    if (avg > A.budgetMs) { next = Math.max(A.minScale, renderScale - A.step); calm = 0; }
-    else if (avg < A.budgetMs * 0.55 && renderScale < 1) { if (++calm >= 3) { next = Math.min(1, renderScale + A.step); calm = 0; } }
+    sinceUp++;
+    if (avg > A.budgetMs) { next = Math.max(ext ? A.minScale : A.minScaleNoTimer, renderScale - A.step); if (sinceUp < 3) ceiling = next; calm = 0; }
+    else if (avg < A.budgetMs * 0.55 && renderScale < ceiling) { if (++calm >= 3) { next = Math.min(ceiling, renderScale + A.step); calm = 0; sinceUp = 0; } }
     else calm = 0;
     if (Math.abs(next - renderScale) > 1e-3) { renderScale = next; resize(); }
   }
@@ -337,7 +358,7 @@ const governor = (() => {
           if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; sum += ms; n++; ema += (ms - ema) * 0.05; }
           gl.deleteQuery(q);
         }
-      } else if (frameMs < 100) { sum += Math.max(0, frameMs - minFrameMs * 0.5); n++; } // rough: time beyond half a frame
+      } else if (frameMs < 100) { sum += 5 + Math.max(0, frameMs - minFrameMs) * 1.5; n++; } // no timer (Safari): a steady 60 fps counts as calm, so the scale recovers
       settle(now);
     },
     reset() { sum = 0; n = 0; winStart = 0; },
@@ -357,6 +378,8 @@ let sceneFrozen = false;
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden) return;
+  // rotating a tablet can report the old size in the resize event: re-check
+  if (window.innerWidth !== layout.w || window.innerHeight !== layout.h) resize();
   const elapsed = now - lastFrame;
   if (elapsed < minFrameMs - 1.5) return; // 1.5 ms tolerance for vsync jitter
   lastFrame = now;
@@ -450,6 +473,14 @@ function frame(now) {
   background.render(renderer); // low-res haze field
   renderer.setRenderTarget(sceneTarget);
   renderer.render(scene, camera); // also resolves MSAA + rebuilds mips
+  const hasText = about.progress > 0 || contact.progress > 0;
+  optics.uniforms.uText.value = hasText ? 1 : 0;
+  optics.uniforms.uTextFade.value = layout.stacked ? 1 : 0;
+  if (hasText) {
+    renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(textTarget);
+    renderer.render(textScene, camera);
+  }
   renderer.setRenderTarget(null);
   renderer.render(postScene, postCamera);
   governor.end(now, elapsed);

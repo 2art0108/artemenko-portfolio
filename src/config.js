@@ -4,6 +4,9 @@ export const CONFIG = {
   render: {
     maxPixelRatio: 1.5,
     maxPixelRatioSmall: 2, // phones and tablets (<= 992px): small, dense screens
+    // canvas and About / Contact text: the display's own density up to these
+    // limits, independent of the scene resolution above
+    canvasRatio: 2, canvasRatioPhone: 3, canvasMaxPixels: 8.5e6,
     maxFps: 60,
     msaa: 4, // samples on the offscreen scene target
     // Performance guards (see README "Performance"):
@@ -13,7 +16,7 @@ export const CONFIG = {
     // adaptive resolution: GPU time per frame (timer query; frame interval as
     // a fallback) is averaged; above budgetMs the render scale steps down,
     // well below it steps back up (never above 1, never below minScale)
-    adaptive: { enabled: true, budgetMs: 11, minScale: 0.6, step: 0.1 },
+    adaptive: { enabled: true, budgetMs: 11, minScale: 0.6, minScaleNoTimer: 0.75, step: 0.1 },
     // the slow background haze is rendered at this fraction of the
     // resolution (half-float) and upsampled; grain and dither stay full-res
     backgroundScale: 1 / 3,

@@ -6,9 +6,10 @@
 // mid-way.
 //
 // Text: every line is its own small canvas texture on a plane in world
-// space, slightly behind the character (z < 0), so it is rendered in the
-// scene pass and goes through the existing edge optics (blur, distortion,
-// RGB split near the top/bottom). Sections alternate left/right. Each side
+// space, seen by the same camera as the scene but rendered on its own layer at
+// the display's full resolution (main.js textTarget), so it stays sharp when
+// the 3D scene runs at a lower one. The optics pass lays it over the scene
+// with the same edge effects (blur, distortion, RGB split near top/bottom). Sections alternate left/right. Each side
 // has a motion path: a smooth Catmull-Rom spline through control points
 // (ny, inner-edge distance from the figure's axis), ny = height on screen
 // (-1 bottom .. 1 top), defined in CONFIG.about.text.paths. Every frame a
@@ -25,8 +26,9 @@
 
 // Layout (src/responsive.js): 'side' = the rails above, with type and wrap
 // width scaled to the room beside the figure. 'stacked' (portrait) = one
-// left-aligned column in front of the figure's legs; lines dissolve before
-// they reach the chest. Lines are rebuilt when the viewport size changes.
+// column in front of the figure. Phones: lines dissolve before they reach the
+// chest. Tablets: a narrower column on a shallow arc that starts below the
+// figure and scrolls all the way up over it. Lines are rebuilt when the viewport size changes.
 
 import * as THREE from 'three';
 
@@ -68,8 +70,14 @@ const SECTIONS = [
 
 export const HEADLINE_FONT = (px) => `800 ${px}px Archivo, "Helvetica Neue", Arial, sans-serif`;
 export const LABEL_FONT = (px) => `500 ${px}px "IBM Plex Mono", Menlo, monospace`;
-const TEX_PX = 112; // canvas pixels per em for headline lines
-const LABEL_TEX_PX = 48;
+
+// Canvas pixels per em, matched to the size on screen in device pixels, so a
+// line is never scaled up and hardly scaled down (that is what blurs text).
+// 1x displays get 2 samples per pixel for clean edges.
+export function texPx(size, X, pr, len) {
+  const px = (size / X.perPx) * pr * (pr >= 1.75 ? 1.2 : 2);
+  return Math.max(16, Math.round(Math.min(px, 4000 / (len * 0.8)))); // (texture width limit)
+}
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -113,17 +121,6 @@ export function textMaterial(map, color, edgeCfg) {
         diffuseColor *= sampledDiffuseColor;`);
   };
   mat.customProgramCacheKey = () => 'about-text';
-  // Text sits above the scene's light field: colour blends normally, but
-  // the text clears the target's alpha where it covers it (alpha *= 1 - a).
-  // The optics pass only applies the left-side darkening to opaque (alpha
-  // 1) pixels, like it skips the posters, so About / Contact text keeps
-  // full brightness on every side of the frame.
-  mat.blending = THREE.CustomBlending;
-  mat.blendEquation = THREE.AddEquation;
-  mat.blendSrc = THREE.SrcAlphaFactor;
-  mat.blendDst = THREE.OneMinusSrcAlphaFactor;
-  mat.blendSrcAlpha = THREE.ZeroFactor;
-  mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   return { mat, uniforms };
 }
 
@@ -141,7 +138,8 @@ export function lineTexture(text, font, px) {
   ctx.fillText(text, pad, c.height / 2 + px * 0.04);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false; // drawn at its on-screen size (texPx)
+  tex.minFilter = THREE.LinearFilter;
   return { tex, width: c.width, height: c.height, pad };
 }
 
@@ -185,8 +183,8 @@ export function createAbout({ scene, camera, cfg, layout }) {
     const accent = new THREE.Color(T.accent);
 
     const addLine = (text, side, y, label, k = 1) => {
-      const px = label ? LABEL_TEX_PX : TEX_PX;
       const size = label ? X.label : X.size * k;
+      const px = texPx(size, X, lay.pr, text.length);
       const { tex, width, height, pad } = lineTexture(text, label ? LABEL_FONT : HEADLINE_FONT, px);
       const h = (height / px) * size;
       const w = (width / px) * size;
@@ -326,7 +324,10 @@ export function createAbout({ scene, camera, cfg, layout }) {
         L.uniforms.uEdge.value = smooth(T.edge.start, 1.05, Math.abs(ny));
         L.uniforms.uTime.value = time;
         if (stacked) {
-          L.mesh.position.set(X.left, y - lift, X.z);
+          const b = X.bow ? 1 : 0;
+          L.mesh.position.set(X.left + (X.bow || 0) * ny2, y - lift, X.z - b * 0.5 * ny2);
+          L.mesh.rotation.y = b * (0.05 + T.tiltCurve * ny2);
+          L.mesh.rotation.x = b * -ny * T.pitch;
           continue;
         }
         // rails are tuned for figure scale 1: widen with cfg.characterScale so

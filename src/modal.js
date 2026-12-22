@@ -16,8 +16,8 @@
 //   cursor leaves the panel and during screenshot slides.
 
 // - Layout: landscape keeps the phone centred with the project cards beside
-//   it; portrait fits it between the title row and the cards. The counter
-//   under the phone shows on touch screens and in portrait.
+//   it; portrait fits it between the title row and the cards. The panel size
+//   is checked every frame, so a rotation can never leave the phone stretched.
 // - Touch: swipe anywhere (or tap the left / right half) to change screens.
 
 import * as THREE from 'three';
@@ -370,14 +370,14 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
   }
 
   // Where the device sits on screen (px): centre and half size.
-  const geo = { cx: 0, cy: 0, hw: 0, hh: 0, tight: false };
+  const geo = { w: 0, h: 0, cx: 0, cy: 0, hw: 0, hh: 0, tight: false };
   function measure(r) {
     let h = r.height * cfg.fill, cy = r.height / 2;
     if (isStacked(r.width, r.height)) {
       const card = cards[0].el;
       const top = closeBtn.getBoundingClientRect().bottom - r.top + 18;
       const coverH = card.getBoundingClientRect().bottom - r.top - coverBox(card).h;
-      const bottom = coverH - 46; // room for the counter
+      const bottom = coverH - 22;
       h = Math.min(h, bottom - top, r.width * cfg.portraitWidth * D.height / D.width);
       cy = (top + bottom) / 2;
     }
@@ -386,11 +386,12 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     geo.cx = r.left + r.width / 2;
     geo.cy = r.top + cy;
     geo.tight = r.width / 2 - geo.hw < 170; // no room beside the device for the label cursor
-    root.style.setProperty('--device-bottom', `${(cy + h / 2).toFixed(1)}px`);
   }
   function resize() {
     view.force = true;
     const r = panel.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    geo.w = panel.clientWidth; geo.h = panel.clientHeight;
     measure(r);
     // the device fills geo.hh * 2 of the panel height, centred on geo.cy
     camera.position.z = (D.height * r.height / (geo.hh * 2)) / 2 / Math.tan(THREE.MathUtils.degToRad(cfg.fov / 2));
@@ -657,6 +658,10 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     last = now;
     const dt = Math.min(elapsed / 1000, 1 / 20);
 
+    // iPadOS reports the old size in its resize event while rotating: compare
+    // with the real panel each frame instead of trusting the event
+    if (panel.clientWidth !== geo.w || panel.clientHeight !== geo.h) refit();
+
     updateTilt(dt);
     if (exiting) {
       // exit = the entrance played backwards: the entrance eases enter from 1
@@ -848,7 +853,8 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
   });
-  window.addEventListener('resize', () => { if (isOpen) { halfW = 0; drawThumbs(); resize(); } });
+  function refit() { halfW = 0; drawThumbs(); resize(); }
+  window.addEventListener('resize', () => { if (isOpen) refit(); });
 
   return {
     open,
