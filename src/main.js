@@ -156,11 +156,45 @@ const audio = createAmbientAudio();
 const soundBtn = document.getElementById('sound');
 const soundState = document.getElementById('sound-state');
 const soundWave = initSoundWave(document.getElementById('sound-wave'), audio);
-soundBtn.addEventListener('click', () => {
+function toggleSound() {
   const on = audio.toggle();
   soundWave.wake(); // animates up with the music, or down to flat
   setScrambleText(soundState, on ? 'OFF' : 'ON'); // the label names the action, not the state
   soundBtn.dataset.playing = String(on); // drives the waveform fade (style.css)
+}
+// Music plays by default. Browsers block sound until the visitor interacts,
+// so it starts at once where autoplay is allowed, otherwise on the first click
+// or key press anywhere. Switching it off is remembered for later visits.
+const SOUND_KEY = 'sound';
+const store = {
+  get() { try { return localStorage.getItem(SOUND_KEY); } catch { return null; } },
+  set(v) { try { localStorage.setItem(SOUND_KEY, v); } catch { /* private mode */ } },
+};
+const GESTURES = ['pointerdown', 'pointerup', 'click', 'keydown'];
+let autoStart = store.get() !== 'off';
+function endAutoStart() {
+  autoStart = false;
+  for (const g of GESTURES) window.removeEventListener(g, onGesture, true);
+}
+function startByDefault() {
+  if (!autoStart) return;
+  endAutoStart();
+  if (!audio.on) toggleSound();
+}
+function onGesture(e) {
+  // the sound button handles itself; links that open a new tab don't start music
+  if (e.target.closest?.('#sound, a[target="_blank"]')) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return; // e.g. Escape: not enough for the browser
+  startByDefault();
+}
+if (autoStart) {
+  for (const g of GESTURES) window.addEventListener(g, onGesture, true);
+  audio.canAutoplay().then((ok) => { if (ok) startByDefault(); });
+}
+soundBtn.addEventListener('click', () => {
+  endAutoStart();
+  toggleSound();
+  store.set(audio.on ? 'on' : 'off');
 });
 
 // ---------- Theme, wordmark, hover text ----------

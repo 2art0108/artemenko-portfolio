@@ -1,6 +1,5 @@
-// Soundtrack: an 8-bar loop of a third-party music track ("Campfire"; check
-// its licence before publishing), played
-// as a seamless looping buffer.
+// Soundtrack: an 8-bar loop of the track "Campfire" (open licence, confirmed
+// by the site owner), played as a seamless looping buffer.
 //
 // Asset: assets/audio/campfire-loop.m4a, AAC-LC 128 kbps, 48 kHz stereo,
 // ~424 KB. It holds the track's main section B (64.42-90.36 s of the
@@ -15,7 +14,8 @@
 //     ~1 s, with a slight wow (pitch wobble) that settles,
 //   - SOUND OFF: slows down to a stop with pitch and volume falling over
 //     ~1.1 s, then the context is suspended (no CPU while muted).
-// Muted by default. The file is fetched and decoded ~2.5 s after load (idle),
+// On by default (main.js starts it: at once where the browser allows autoplay,
+// otherwise on the first click / key press). The file is fetched and decoded ~2.5 s after load (idle),
 // never blocking the first screen. Scroll speed opens a gentle low-pass so the
 // track brightens with motion. level() exposes the live amplitude for the UI.
 
@@ -210,6 +210,14 @@ export function createAmbientAudio() {
   }
 
   return {
+    // may sound start without a click? (true only if the browser lets the
+    // context run; it stays suspended under the usual autoplay policy)
+    async canAutoplay() {
+      if (!ctx) build();
+      ctx.resume().catch(() => {});
+      await new Promise((r) => setTimeout(r, 250));
+      return ctx.state === 'running';
+    },
     get on() { return on; },
     get muffled() { return muffled; },
     // live muffle values (devtools / tuning)
@@ -226,6 +234,7 @@ export function createAmbientAudio() {
       if (!ctx) build();
       on = !on;
       if (on) {
+        ctx.resume(); // inside the click itself (Safari), even if the file is still loading
         if (buffer) spinUp();
         else preload().then(spinUp); // first click before the file finished loading
       } else {
