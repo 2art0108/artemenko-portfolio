@@ -81,6 +81,39 @@ const MUFFLE = {
 };
 const OPEN_HZ = 20000;
 
+// iPhone / iPad. Web Audio plays in the "ambient" session there: the silent
+// switch mutes it completely while the context keeps running (so the waveform
+// moves and nothing is heard). While the music is on the page asks for the
+// "playback" session instead, like a music or video player. Where the Audio
+// Session API is missing (before iOS 16.4) a silent looping <audio> element,
+// started inside the tap, switches the session the same way.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+let silent = null;
+function silentWav() { // 0.5 s of silence, 8 kHz mono 8 bit
+  const n = 4000, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, 'data'); v.setUint32(40, n, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function mediaSession(active) {
+  if (!IOS) return;
+  if (navigator.audioSession) {
+    try { navigator.audioSession.type = active ? 'playback' : 'auto'; } catch { /* not supported */ }
+    return;
+  }
+  if (active) {
+    if (!silent) {
+      silent = new Audio(silentWav());
+      silent.loop = true;
+      silent.setAttribute('playsinline', '');
+    }
+    silent.play().catch(() => {}); // refused outside a tap: tried again on the next one
+  } else silent?.pause();
+}
+
 const SPIN_UP = 1.0; // s
 const SPIN_DOWN = 1.1; // s
 const WOW_CENTS = 16; // peak pitch wobble during a transition
@@ -96,6 +129,22 @@ export function createAmbientAudio() {
   let on = false;
   let suspendTimer = 0;
   let lastCutoff = 0;
+  let clock = -1, clockAt = 0; // last context time seen moving, and when
+
+  // Bring the context (back) to life while the music should be playing: the
+  // browser may refuse the first try (not every touch event counts as a user
+  // action) and iOS stops the context on calls, Siri, or leaving the page.
+  function revive() {
+    if (!on || !ctx || document.hidden) return;
+    if (silent?.paused) silent.play().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  for (const g of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(g, revive, { capture: true, passive: true });
+  window.addEventListener('pageshow', revive);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) revive();
+    else if (IOS && on && ctx) { ctx.suspend().catch(() => {}); silent?.pause(); } // the playback session would play on in the background
+  });
 
   // fetch + decode soon after load (idle), so the first click is instant
   const preload = () => {
@@ -169,7 +218,7 @@ export function createAmbientAudio() {
   function spinUp() {
     if (!on || !buffer) return;
     clearTimeout(suspendTimer);
-    ctx.resume();
+    ctx.resume().catch(() => {});
     ensureSource();
     const now = ctx.currentTime + 0.02;
     transition(src.playbackRate, 1, easeOut, SPIN_UP, now, 0.08);
@@ -184,7 +233,7 @@ export function createAmbientAudio() {
     transition(master.gain, 0, fadeOut, SPIN_DOWN, now);
     wow(now, SPIN_DOWN);
     clearTimeout(suspendTimer);
-    suspendTimer = setTimeout(() => { if (!on) ctx.suspend(); }, (SPIN_DOWN + 0.15) * 1000);
+    suspendTimer = setTimeout(() => { if (!on) { ctx.suspend(); mediaSession(false); } }, (SPIN_DOWN + 0.15) * 1000);
   }
 
   // Glide every muffle parameter to its target from wherever it is now
@@ -234,13 +283,22 @@ export function createAmbientAudio() {
       if (!ctx) build();
       on = !on;
       if (on) {
-        ctx.resume(); // inside the click itself (Safari), even if the file is still loading
+        mediaSession(true); // before the context starts
+        ctx.resume().catch(() => {}); // inside the click itself (Safari), even if the file is still loading
         if (buffer) spinUp();
         else preload().then(spinUp); // first click before the file finished loading
       } else {
         spinDown();
       }
       return on;
+    },
+    // music is really coming out: switched on, loaded, the context runs and its
+    // clock moves (iOS can report 'running' with a stalled output)
+    get playing() {
+      if (!on || !src || ctx.state !== 'running') return false;
+      const now = performance.now();
+      if (ctx.currentTime !== clock) { clock = ctx.currentTime; clockAt = now; }
+      return clock > 0 && now - clockAt < 300;
     },
     // current output amplitude (RMS, ~0..0.3), follows the volume transitions
     level() {

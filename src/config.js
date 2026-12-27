@@ -522,6 +522,7 @@ export const CONFIG = {
     screenPixels: 1782, // screen canvas height (px): native height of the real screenshots (3x)
     fov: 26,
     fill: 0.8, // device height / viewport height (landscape); was 0.86
+    phoneWidth: 0.76, // the same limit on phones
     portraitWidth: 0.7, // portrait screens: the device is at most this fraction of the viewport width
     // device tilt toward the cursor (rad). The angle grows with the cursor's
     // distance from the phone centre (offset over half the viewport, as an

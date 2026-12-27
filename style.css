@@ -612,9 +612,10 @@ html.is-intro .ui { opacity: 0; }
   line-height: 1.1;
   margin: -0.05em 0;
 }
-@media (max-width: 659px) {
+@media (max-width: 659px) { /* phones: names only, no covers */
+  .modal { --fs-label: 12px; --fs-name: calc(14px + var(--t) * 6); }
   .modal__card-name { font-stretch: 100%; }
-  .modal .modal__card { --cover-w: min(var(--cover-h) * 1.4, 50vw - var(--x) - var(--card-gap) - 88px); } /* room for the longest name */
+  .modal__card-cover, .modal .modal__card::before { display: none; }
 }
 /* accent cursor: shown only inside a zone. The outer element only moves
    (translate to the pointer, zero size, so its origin is the pointer); the

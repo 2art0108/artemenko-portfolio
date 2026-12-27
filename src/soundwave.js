@@ -39,10 +39,15 @@ export function initSoundWave(svg, audio) {
     path.setAttribute('d', d);
   }
 
+  const button = svg.closest('button');
+
   function tick(now) {
     const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
-    const lvl = audio.on ? Math.min(1, Math.pow(audio.level() * GAIN, CURVE)) : 0;
+    // shown and moving only while music is really playing, not merely switched on
+    const playing = audio.playing;
+    if (button.dataset.playing !== String(playing)) button.dataset.playing = String(playing);
+    const lvl = playing ? Math.min(1, Math.pow(audio.level() * GAIN, CURVE)) : 0;
     slow += (lvl - slow) * (1 - Math.exp(-3 * dt));
     const target = !audio.on ? 0 : Math.min(1, lvl + Math.max(0, lvl - slow) * PUNCH * 2);
     const k = 1 - Math.exp(-(!audio.on ? OFF : target > amp ? ATTACK : RELEASE) * dt);

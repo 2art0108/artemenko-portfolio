@@ -215,7 +215,7 @@ function toggleSound() {
   const on = audio.toggle();
   soundWave.wake(); // animates up with the music, or down to flat
   setScrambleText(soundState, on ? 'OFF' : 'ON'); // the label names the action, not the state
-  soundBtn.dataset.playing = String(on); // drives the waveform fade (style.css)
+  if (!on) soundBtn.dataset.playing = 'false'; // waveform fade (style.css); it appears once music really plays (soundwave.js)
 }
 // Music plays by default. Browsers block sound until the visitor interacts,
 // so it starts at once where autoplay is allowed, otherwise on the first click
@@ -475,9 +475,8 @@ function frame(now) {
   renderer.render(scene, camera); // also resolves MSAA + rebuilds mips
   const hasText = about.progress > 0 || contact.progress > 0;
   optics.uniforms.uText.value = hasText ? 1 : 0;
-  // portrait: phones melt the text away at the edges; tablets keep the plain glass, except in
-  // Contact, where the glass would only throw a stray coloured strip below the static text
-  optics.uniforms.uTextFade.value = !layout.stacked ? 0 : layout.bp === 'phone' ? 1 : cb;
+  // portrait Contact: the glass would only throw a stray coloured strip below the static text
+  optics.uniforms.uTextFade.value = layout.stacked ? cb : 0;
   if (hasText) {
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(textTarget);

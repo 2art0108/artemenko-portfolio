@@ -377,15 +377,12 @@ export function createProjectModal({ root, posters, cfg, onOpen, onClose }) {
     if (isStacked(r.width, r.height)) {
       const card = cards[0].el;
       const top = closeBtn.getBoundingClientRect().bottom - r.top + 18;
-      const coverH = card.getBoundingClientRect().bottom - r.top - coverBox(card).h;
-      const bottom = coverH - 22;
-      const maxW = r.width * cfg.portraitWidth * D.height / D.width;
-      if (r.width < 660) {
-        h = Math.min(h, bottom - top, maxW);
-        cy = (top + bottom) / 2;
-      } else { // tablet: exactly in the middle of the screen, clear of the title and the covers
-        h = Math.min(r.height * 0.72, 2 * Math.min(cy - top, bottom - cy), maxW);
-      }
+      const phone = r.width < 660;
+      const cardBox = card.getBoundingClientRect(); // (phones: names only, no covers)
+      const bottom = phone ? cardBox.top - r.top - 14 : cardBox.bottom - r.top - coverBox(card).h - 22;
+      const maxW = r.width * (phone ? cfg.phoneWidth : cfg.portraitWidth) * D.height / D.width;
+      // exactly in the middle of the screen, clear of the title and the project links
+      h = Math.min(r.height * (phone ? cfg.fill : 0.72), 2 * Math.min(cy - top, bottom - cy), maxW);
     }
     geo.hh = h / 2;
     geo.hw = geo.hh * D.width / D.height;

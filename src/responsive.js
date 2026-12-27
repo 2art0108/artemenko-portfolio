@@ -53,9 +53,7 @@ export function computeLayout(w, h, C) {
   const W = C.character.worksScale;
   const works = { dist: Math.max(C.camera.distance * (compact ? 1.13 : 1), fit), shift: 0, scale: W };
   const lift = K.characterLift || 0; // the figure rises a little in Contact (world units)
-  const page = (P, k, shift, up) => (stacked
-    ? { dist: Math.max(15.7, fit), shift, lift: up, scale: (A.characterScale ?? 1) * k }
-    : { dist: P.cameraDistance, shift: 0, lift: up, scale: P.characterScale ?? 1 });
+  const page = (P, up = 0) => ({ dist: P.cameraDistance, shift: 0, lift: up, scale: P.characterScale ?? 1 });
   // tablets: Works -> About -> Contact in two equal steps. Each one makes the
   // figure GROW times larger on screen (size ~ scale / distance) and raises it
   // by the same amount.
@@ -66,8 +64,12 @@ export function computeLayout(w, h, C) {
     const scale = P.characterScale ?? 1;
     return { dist: scale / size, shift: 0, lift: lift * n / 2, scale };
   };
-  const about = compact ? step(1, A) : page(A, 1, 0.32, 0);
-  const contact = compact ? step(2, K) : page(K, 1.05, 0.28, lift);
+  // portrait phones: the same idea in place, the figure stays centred and only grows
+  const PHONE_GROW = 1.06;
+  const grow = (n) => ({ dist: works.dist, shift: 0, lift: 0, scale: W * PHONE_GROW ** n });
+  const phone = stacked && !tall;
+  const about = phone ? grow(1) : compact ? step(1, A) : page(A);
+  const contact = phone ? grow(2) : compact ? step(2, K) : page(K, lift);
 
   // ---- spiral: narrower and slightly smaller posters as the view narrows ----
   const halfW = works.dist * tan * aspect;
@@ -84,30 +86,28 @@ export function computeLayout(w, h, C) {
   if (stacked) {
     const z = 1.6; // in front of the figure
     const va = view(about.dist, z), vc = view(contact.dist, z);
-    const px = tall ? range(w, 660, 1024, 30, 42) : w < 660 ? range(w, 320, 659, 21, 34) : range(w, 660, 1300, 34, 52);
+    // One column on a very shallow arc (its left edge bows, the lines tilt
+    // slightly). It starts at the figure's feet, runs on into the frosted
+    // bottom edge and travels over the figure through the whole height; only
+    // the edge glass softens it. Tablet: a narrower, centred column.
+    const px = tall ? range(w, 660, 1024, 30, 42) : range(w, 320, 659, 21, 34);
+    const bow = w * 0.035;
+    const width = tall ? w * 0.66 : w - edge * 2 - bow;
     aboutText = {
-      z, left: -va.halfW + edge * va.perPx,
+      z, left: (tall ? -width / 2 - w * 0.015 : edge - w / 2) * va.perPx,
       size: px * va.perPx, label: range(w, 320, 992, 11, 13) * va.perPx,
-      wrap: Math.min(20, (w - edge * 2) / px), // em
-      startNy: -0.32, endNy: -0.25,
-      fade: [0.02, 0.24], // lines dissolve before they reach the figure's chest
-      floor, // ... and before they run into the footer
+      wrap: width / px, // em
+      bow: bow * va.perPx, bend: 0.45,
+      startNy: tall ? -0.48 : -0.52, endNy: 0,
     };
-    if (tall) {
-      // narrower column, centred; its left edge follows a very shallow arc and
-      // the lines tilt slightly. The text starts at the figure's feet, runs on
-      // into the frosted bottom edge and travels all the way up over the
-      // figure: only the edge glass softens it, no extra fades.
-      const width = w * 0.66;
-      Object.assign(aboutText, {
-        left: (-width / 2 - w * 0.015) * va.perPx, wrap: width / px,
-        bow: w * 0.035 * va.perPx, bend: 0.45, startNy: -0.48, endNy: 0,
-        fade: null, floor: null,
-      });
-    }
-    const cpx = tall ? range(w, 660, 1024, 24, 32) : Math.min((w - edge * 2) / 12.7, h * 0.052, 52);
-    contactText = { z, left: -vc.halfW + edge * vc.perPx, size: cpx * vc.perPx, label: range(w, 320, 992, 11, 13) * vc.perPx, startNy: -0.4 };
-    if (tall) { contactText.left = 0; contactText.centred = true; contactText.startNy = -0.57; }
+    // Contact: both groups centred, one under the other, below the figure
+    const cpx = tall ? range(w, 660, 1024, 24, 32) : range(w, 320, 659, 18, 27);
+    const label = range(w, 320, 992, 11, 13);
+    const gap = cpx * 1.5 + label * 3.2; // between the two values (src/contact.js)
+    contactText = {
+      z, left: 0, centred: true, size: cpx * vc.perPx, label: label * vc.perPx,
+      startNy: tall ? -0.57 : -1 + 2 * (90 + gap) / h, // phones: a fixed distance above the footer
+    };
     aboutText.perPx = va.perPx; contactText.perPx = vc.perPx;
   } else {
     const va = view(about.dist, A.text.z), vc = view(contact.dist, A.text.z);
