@@ -674,6 +674,14 @@ html.is-intro .ui { opacity: 0; }
    fonts' own metrics at line-height 1: space above the capitals (Archivo
    0.148em, Plex Mono 0.177em) and below the baseline (Plex Mono 0.125em);
    4px is the links' padding. */
+/* iPad browsers report the status bar (~24-32px) and the home indicator (20px)
+   as safe-area insets even though the page starts below the browser's own
+   toolbar, so adding them doubled the top / bottom margin. The margin itself
+   already clears the home indicator. (Low screens = phones on their side:
+   those keep the insets.) */
+@media (min-width: 660px) and (max-width: 1440.98px) and (min-height: 500px) {
+  :root { --safe-t: 0px; --safe-b: 0px; }
+}
 @media (min-width: 660px) and (max-width: 1440.98px) {
   :root {
     --y-t: calc(var(--x) + var(--safe-t));
