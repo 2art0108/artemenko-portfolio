@@ -45,11 +45,12 @@ export function createContact({ scene, camera, cfg, text, duration, layout, link
     fontsReady = true;
     layoutLines();
   }
-  const hot = [0, 0]; // link hover / focus, per block
+  const hot = [0, 0]; // link under the mouse, per block
   const color0 = new THREE.Color(text.color), color1 = new THREE.Color(text.accent);
   links.forEach((a, i) => {
-    a.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hot[i] = 1; });
-    a.addEventListener('pointerleave', () => { hot[i] = 0; });
+    // (iOS sends a fake mouse enter to whatever appears under the last tap)
+    a.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) hot[i] = 1; });
+    a.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hot[i] = 0; });
   });
   function layoutLines() {
     for (const L of lines) { group.remove(L.mesh); L.mesh.geometry.dispose(); L.mesh.material.map.dispose(); L.mesh.material.dispose(); }

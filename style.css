@@ -174,6 +174,62 @@ html, body {
 .ui__contact a:focus-visible { outline: 1px solid var(--accent); outline-offset: 6px; }
 .ui__contact a::before { inset: -8px !important; }
 
+/* ---------- Contact long-press menu, phones only (src/contactMenu.js) ---------- */
+@media (pointer: coarse) and (max-width: 659px), (pointer: coarse) and (max-height: 499px) {
+  .ui__contact a { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; } /* no browser link menu */
+  .ui__contact a:focus-visible { outline: none; } /* the text stays white when pressed */
+}
+.cmenu {
+  position: fixed;
+  inset: 0;
+  z-index: 3; /* above the UI, below the project modal */
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cmenu[hidden] { display: none; }
+.cmenu.is-open { opacity: 1; }
+.cmenu__box {
+  position: absolute;
+  width: 248px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: #0d1411;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  outline: none;
+  transform: scale(0.86);
+  transition: transform 0.18s ease;
+}
+.cmenu.is-open .cmenu__box { transform: none; transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.08); }
+.cmenu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 50px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  -webkit-user-drag: none;
+  transition: color var(--ui-ease);
+}
+.cmenu__item + .cmenu__item { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.cmenu__item:active { background: rgba(255, 255, 255, 0.08); }
+.cmenu__item:focus-visible,
+.cmenu__item.is-done { color: var(--accent); outline: none; }
+.cmenu__item i { display: flex; }
+.cmenu__item svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+
 .ui__top,
 .ui__bottom {
   position: absolute;

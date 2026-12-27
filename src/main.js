@@ -16,6 +16,7 @@ import { createPosterHover } from './hover.js';
 import { createBackground } from './background.js';
 import { createAbout } from './about.js';
 import { createContact } from './contact.js';
+import { initContactMenu } from './contactMenu.js';
 import { createRipple } from './ripple.js';
 import { initIntro } from './intro.js';
 import { createProjectModal } from './modal.js';
@@ -261,7 +262,9 @@ initWordmark(document.getElementById('wordmark'), { onClick: () => openWorks() }
 // One scene; About and Contact each have a progress value that crossfades
 // over the same duration, so switching between them is a single smooth move.
 const about = createAbout({ scene: textScene, camera, cfg: CONFIG.about, layout });
-const contact = createContact({ scene: textScene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration, layout, links: [...document.querySelectorAll('.ui__contact a')] });
+const contactLinks = [...document.querySelectorAll('.ui__contact a')];
+const contact = createContact({ scene: textScene, camera, cfg: CONFIG.contact, text: CONFIG.about.text, duration: CONFIG.about.duration, layout, links: contactLinks });
+initContactMenu({ links: contactLinks }); // phones: long press
 onLayout = () => { about.setLayout(layout); contact.setLayout(layout); };
 let page = 'works';
 const navLinks = [...document.querySelectorAll('.ui__nav a')];
